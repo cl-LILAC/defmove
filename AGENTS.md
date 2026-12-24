@@ -9,4 +9,15 @@
 - Gear returns a new move and leaves the original alone. Apply it when equipped.
   The fight loop should not allocate.
 - Do not write a renderer here. 3D code is to be shared with DEFMECH through GLisp.
-- Run `./check` before merging.
+  `src/sketch.lisp` draws flat boxes until then, and should stay small.
+- Rivals act only by pressing buttons, and see the fight late. Never let one read
+  the player's buttons or do something the player could not.
+- After changing a number in `src/roster.lisp`, run `./check`. It plays each rival
+  against a player with human reactions and against players who repeat one move.
+- The player's last run is in `~/.local/share/defmove/last-run.lisp`. `load-run` plays
+  it back, and says whether the rules have changed since.
+- `./defmove` runs the game in its own SBCL process. `./play-live` loads it into the
+  running desktop, where it shares the main thread and heap. Never load it there with
+  ASDF. New files also go in the list in `play-live`.
+- Run `./check` before merging, with `--desktop` after touching the window and `--live`
+  after touching `play-live` or how the window opens.

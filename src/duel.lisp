@@ -1,0 +1,400 @@
+;;;; The rules of a fight. One call to STEP is one tick. Both fighters are driven
+;;;; by the same eight buttons, so the machine can do nothing that you cannot.
+;;;; Positions are millimetres on one line. Left is negative, and is onwards.
+(defpackage :defmove.duel
+  (:use :cl :defmove.moves)
+  (:export :+left+ :+right+ :+up+ :+down+ :+light+ :+heavy+ :+special+ :+guard+
+           :style :make-style :style-name :style-title :style-health :style-moves :style-brain :defstyle :find-style
+           :fighter :fighter-style :fighter-x :fighter-y :fighter-facing :fighter-state :fighter-clock :fighter-move
+           :fighter-move-clock :fighter-landed :fighter-health :fighter-serial :fighter-combo :fighter-bonus :fighter-mask
+           :fighter-stun :fighter-full :fighter-guard
+           :duel :make-duel* :duel-player :duel-rival :duel-wall :duel-gate :duel-stop :duel-tick :duel-wins :duel-over
+           :duel-brain :duel-exchange :duel-edge :duel-by :duel-since :step-duel :roll :digest :gap :opening-p
+           :crouching-p :guarding-p :height-of :attacking-p :free-p :untouchable-p
+           :+notes+ :note-kind :note-tick :note-x :note-y :+view+ :+buffer+ :+parry+ :+half+))
+(in-package :defmove.duel)
+
+(macrolet ((buttons (&rest names) `(progn ,@(loop for name in names for bit from 0 collect `(defconstant ,name ,(ash 1 bit))))))
+  (buttons +left+ +right+ +up+ +down+ +light+ +heavy+ +special+ +guard+))
+(eval-when (:compile-toplevel :load-toplevel :execute)
+  (defconstant +buffer+ 12)             ; 100 ms: an early press still counts
+  (defconstant +parry+ 16)              ; 133 ms: guard this soon before a blow to parry it
+  (defconstant +parry-rest+ 36)         ; and leave this long between tries
+  (defconstant +double-tap+ 28)
+  (defconstant +never+ 9999)
+  (defconstant +half+ 250)              ; half the width of a body
+  (defconstant +view+ 8000)             ; how much of the road is on screen
+  (defconstant +retreat+ 3000)          ; how far back you may go before the way is shut
+  (defconstant +notes+ 32))
+
+;;; Styles
+(defstruct style
+  (name nil :type symbol) (title "" :type string) (health 1000 :type fixnum)
+  (walk 25 :type fixnum) (back 20 :type fixnum)
+  (moves () :type list)                 ; what each command does: :LIGHT, :LOW-HEAVY and so on
+  (brain nil))
+(defvar *styles* (make-hash-table))
+(defun find-style (name) (or (gethash name *styles*) (error "There is no style called ~a." name)))
+(defmacro defstyle (name &rest fields &key moves &allow-other-keys)
+  "Define a way of fighting. MOVES pairs commands with the names of moves."
+  (let ((rest (copy-list fields)))
+    (remf rest :moves)
+    `(progn (setf (gethash ',name *styles*) (make-style :name ',name :moves ',moves ,@rest)) ',name)))
+
+(defstruct (fighter (:constructor %make-fighter))
+  (style nil :type style)
+  (kit () :type list)                   ; commands and the moves they give, after gear
+  (x 0 :type fixnum) (y 0 :type fixnum) (vx 0 :type fixnum) (vy 0 :type fixnum)
+  (facing -1 :type (integer -1 1))
+  (state :free :type symbol) (clock 0 :type fixnum) (stun 0 :type fixnum)
+  (move nil :type (or null move)) (move-clock 0 :type fixnum)
+  (landed nil :type symbol)             ; how the present move met its target
+  (bonus nil :type boolean)             ; earned with a quarter-circle
+  (serial 0 :type fixnum)               ; counts attacks begun
+  (slide 0 :type fixnum) (combo 0 :type fixnum) (daze 0 :type fixnum)
+  (health 1000 :type fixnum) (full 1000 :type fixnum)
+  ;; What the hands are doing. Ages are ticks since a press.
+  (mask 0 :type (unsigned-byte 8)) (aim 0 :type fixnum) (circle 0 :type fixnum)
+  (light +never+ :type fixnum) (heavy +never+ :type fixnum) (special +never+ :type fixnum)
+  (guard +never+ :type fixnum) (rested +never+ :type fixnum)
+  (left +never+ :type fixnum) (right +never+ :type fixnum) (dash 0 :type fixnum)
+  (stick (make-array 16 :element-type 'fixnum :initial-element +never+) :type (simple-array fixnum (16))))
+(defun make-fighter (style x facing gear)
+  (%make-fighter :style style :x x :facing facing :health (style-health style) :full (style-health style)
+                 :kit (loop for (command name) on (style-moves style) by #'cddr
+                            append (list command (apply #'equip (find-move name) gear)))))
+
+(defstruct (duel (:constructor %make-duel))
+  (player nil :type fighter) (rival nil :type fighter)
+  (brain nil) (next nil :type function) (think nil :type function)
+  (wall 0 :type fixnum) (gate 0 :type fixnum) ; behind and ahead
+  (stop 0 :type fixnum) (tick 0 :type fixnum) (wins 0 :type fixnum) (over nil :type boolean)
+  (seed 1 :type (unsigned-byte 32))
+  ;; The last contact, for the training display.
+  (exchange nil :type (or null move)) (edge 0 :type (or null fixnum)) ; EDGE is NIL for a knockdown
+  (by nil :type symbol) (since 0 :type fixnum)
+  ;; Things that happened, for drawing and sound.
+  (kinds (make-array +notes+ :initial-element nil) :type simple-vector)
+  (marks (make-array (* 3 +notes+) :element-type 'fixnum :initial-element 0) :type (simple-array fixnum (*)))
+  (noted 0 :type fixnum))
+(defun note (d kind x y)
+  (let* ((i (mod (duel-noted d) +notes+)) (m (duel-marks d)) (k (* 3 i)))
+    (setf (svref (duel-kinds d) i) kind
+          (aref m k) (duel-tick d) (aref m (+ k 1)) x (aref m (+ k 2)) y)
+    (incf (duel-noted d))
+    nil))
+(defun note-kind (d i) (svref (duel-kinds d) i))
+(defun note-tick (d i) (aref (duel-marks d) (* 3 i)))
+(defun note-x (d i) (aref (duel-marks d) (+ 1 (* 3 i))))
+(defun note-y (d i) (aref (duel-marks d) (+ 2 (* 3 i))))
+
+(defun roll (d n)
+  "A repeatable number below N."
+  (declare (type (integer 1 65536) n))
+  (setf (duel-seed d) (logand #xffffffff (+ 1013904223 (* 1664525 (duel-seed d)))))
+  (mod (ash (duel-seed d) -12) n))
+
+;;; Questions
+(defun held (f button) (logtest button (fighter-mask f)))
+(defun free-p (f) (eq (fighter-state f) :free))
+(defun attacking-p (f) (and (fighter-move f) t))
+(defun gap (a b) (abs (- (fighter-x a) (fighter-x b))))
+(defun ahead (f) (if (minusp (fighter-facing f)) +left+ +right+))
+(defun behind (f) (if (minusp (fighter-facing f)) +right+ +left+))
+(defun crouching-p (f)
+  (case (fighter-state f)
+    ((:free :blocking) (held f +down+))
+    (:attack (move-crouch (fighter-move f)))))
+(defun guarding-p (f) (and (member (fighter-state f) '(:free :blocking)) (held f +guard+)))
+(defun height-of (f) (if (crouching-p f) 1150 1800))
+(defun untouchable-p (f)
+  (case (fighter-state f)
+    ((:falling :down :rise :dead :grabbed :throwing) t)
+    (:hop (< (fighter-clock f) 8))
+    (:attack (< (fighter-move-clock f) (move-safe (fighter-move f))))))
+(defun opening-p (f)
+  "Has F committed to something it cannot take back?"
+  (and (fighter-move f) (not (eq :startup (move-phase (fighter-move f) (fighter-move-clock f))))))
+
+;;; Hands
+(defun read-hands (f mask frozen)
+  (declare (type (unsigned-byte 8) mask))
+  (let* ((new (logandc2 mask (fighter-mask f))) (stick (fighter-stick f)) (way (logand mask 15)))
+    (unless frozen
+      (macrolet ((age (&rest slots) `(progn ,@(loop for s in slots collect `(setf (,s f) (min +never+ (1+ (,s f))))))))
+        (age fighter-light fighter-heavy fighter-special fighter-guard fighter-left fighter-right))
+      (dotimes (i 16) (setf (aref stick i) (min +never+ (1+ (aref stick i))))))
+    (setf (aref stick way) 0 (fighter-mask f) mask)
+    (when (logtest new +left+)
+      (when (<= (fighter-left f) +double-tap+) (setf (fighter-dash f) +left+))
+      (setf (fighter-left f) 0 (fighter-right f) +never+))
+    (when (logtest new +right+)
+      (when (<= (fighter-right f) +double-tap+) (setf (fighter-dash f) +right+))
+      (setf (fighter-right f) 0 (fighter-left f) +never+))
+    (when (logtest new +guard+) (setf (fighter-rested f) (fighter-guard f) (fighter-guard f) 0))
+    (when (logtest new +light+) (setf (fighter-light f) 0))
+    (when (logtest new +heavy+) (setf (fighter-heavy f) 0))
+    (when (logtest new +special+) (setf (fighter-special f) 0))
+    (when (logtest new (logior +light+ +heavy+ +special+))
+      (flet ((rolled (side)             ; down, then diagonal, then SIDE
+               (let ((a (aref stick +down+)) (b (aref stick (logior +down+ side))) (c (aref stick side)))
+                 (and (<= c +buffer+) (< c b a) (<= a 54)))))
+        (setf (fighter-aim f) way
+              (fighter-circle f) (cond ((rolled +left+) +left+) ((rolled +right+) +right+) (t 0)))))))
+
+(defun command (f)
+  "The attack being asked for, or NIL."
+  (let ((aim (fighter-aim f)))
+    (flet ((recent (age) (<= (the fixnum age) +buffer+)))
+      (declare (inline recent))
+      (if (eq (fighter-state f) :air)
+          (cond ((recent (fighter-heavy f)) :air-heavy) ((recent (fighter-light f)) :air-light))
+          (cond ((and (recent (fighter-light f)) (or (held f +guard+) (recent (fighter-guard f)))) :throw)
+                ((recent (fighter-special f))
+                 (cond ((logtest aim (ahead f)) :forward-special) ((logtest aim +down+) :down-special)
+                       ((logtest aim (behind f)) :back-special) (t :special)))
+                ((recent (fighter-heavy f)) (if (logtest aim +down+) :low-heavy :heavy))
+                ((recent (fighter-light f)) (if (logtest aim +down+) :low-light :light)))))))
+(defun move-for (f command) (and command (getf (fighter-kit f) command)))
+
+;;; States
+(defun enter (f state &optional (stun 0))
+  (setf (fighter-state f) state (fighter-clock f) 0 (fighter-stun f) stun)
+  (unless (member state '(:attack :air)) (setf (fighter-move f) nil))
+  (when (eq state :free) (setf (fighter-combo f) 0))
+  nil)
+(defun begin (f move command)
+  (let ((state (fighter-state f)))
+    (setf (fighter-bonus f) (and (/= 0 (fighter-circle f))
+                                 (or (and (eq command :forward-special) (= (fighter-circle f) (ahead f)))
+                                     (and (eq command :back-special) (= (fighter-circle f) (behind f)))))
+          (fighter-light f) +never+ (fighter-heavy f) +never+ (fighter-special f) +never+ (fighter-circle f) 0
+          (fighter-move f) move (fighter-move-clock f) 0 (fighter-landed f) nil (fighter-dash f) 0)
+    (incf (fighter-serial f))
+    (unless (eq state :air) (enter f :attack))
+    t))
+(defun try-attack (f)
+  (let* ((command (command f)) (move (move-for f command)))
+    (when move (begin f move command))))
+(defun face (f foe)
+  (let ((dx (- (fighter-x foe) (fighter-x f)))) (unless (zerop dx) (setf (fighter-facing f) (signum dx)))))
+(defun take-off (f vx) (setf (fighter-vx f) vx (fighter-vy f) 70) (enter f :air) (setf (fighter-move f) nil))
+
+(defun act-free (f foe)
+  (face f foe)
+  (let ((style (fighter-style f)) (dash (fighter-dash f)))
+    (setf (fighter-dash f) 0)
+    (cond ((try-attack f))
+          ((held f +up+) (enter f :spring))
+          ((held f +guard+))
+          ((held f +down+))
+          ((/= 0 dash) (enter f (if (= dash (ahead f)) :dash :hop)))
+          ((eq (held f +left+) (held f +right+)))
+          ((held f (ahead f)) (incf (fighter-x f) (* (fighter-facing f) (style-walk style))))
+          (t (decf (fighter-x f) (* (fighter-facing f) (style-back style)))))))
+(defun act-attack (f)
+  (let* ((move (fighter-move f)) (clock (fighter-move-clock f)) (span (+ (move-startup move) (move-active move))))
+    (when (< clock span)
+      (incf (fighter-x f) (* (fighter-facing f) (- (floor (* (move-step move) (1+ clock)) span) (floor (* (move-step move) clock) span)))))
+    (incf (fighter-move-clock f))
+    (cond ((and (fighter-landed f)
+                (let* ((command (command f)) (next (move-for f command)))
+                  (and next (member (move-name next) (move-cancels move)) (begin f next command)))))
+          ((>= (fighter-move-clock f) (move-length move)) (enter f :free)))))
+(defun act-air (f d)
+  (incf (fighter-x f) (fighter-vx f)) (incf (fighter-y f) (fighter-vy f)) (decf (fighter-vy f) 2)
+  (cond ((<= (fighter-y f) 0)
+         (setf (fighter-y f) 0)
+         (note d :land (fighter-x f) 0)
+         (cond ((plusp (fighter-daze f)) (enter f :stagger (fighter-daze f)) (setf (fighter-daze f) 0))
+               (t (enter f :land (if (fighter-move f) 10 5)))))
+        ((fighter-move f)
+         ;; An air attack stays out until you land, but only strikes once.
+         (setf (fighter-move-clock f) (min (1- (move-length (fighter-move f))) (1+ (fighter-move-clock f)))))
+        ((plusp (fighter-daze f)))
+        (t (try-attack f))))
+(defun land-throw (f foe d)
+  "F, who has been held long enough, hits the ground."
+  (setf (fighter-vx f) (* 14 (fighter-facing foe)) (fighter-vy f) 34)
+  (hurt f foe (move-damage (getf (fighter-kit foe) :throw)) d)
+  (note d :throw (fighter-x f) 900)
+  (enter f (if (plusp (fighter-health f)) :falling :dead)))
+(defun part (f foe d)
+  (note d :tech (floor (+ (fighter-x f) (fighter-x foe)) 2) 1200)
+  (setf (fighter-slide f) (* -500 (fighter-facing f)) (fighter-slide foe) (* -500 (fighter-facing foe))
+        (fighter-light f) +never+)
+  (enter f :stagger 16) (enter foe :stagger 16))
+
+(defun act (f foe d)
+  (incf (fighter-clock f))
+  (let ((clock (fighter-clock f)) (facing (fighter-facing f)))
+    (ecase (fighter-state f)
+      (:free (act-free f foe))
+      (:attack (act-attack f))
+      (:air (act-air f d))
+      (:spring (when (>= clock 6)
+                 (take-off f (* facing (cond ((held f (ahead f)) 22) ((held f (behind f)) -18) (t 0))))))
+      (:land (when (>= clock (fighter-stun f)) (enter f :free)))
+      (:dash (incf (fighter-x f) (* facing (if (< clock 12) 85 45)))
+       (cond ((and (>= clock 8) (try-attack f))) ((>= clock 18) (enter f :free))))
+      (:hop (decf (fighter-x f) (* facing (if (< clock 14) 80 25))) (when (>= clock 26) (enter f :free)))
+      ((:hurt :stagger) (when (>= clock (fighter-stun f)) (enter f :free)))
+      (:blocking (when (>= clock (fighter-stun f)) (enter f :free)))
+      (:grabbed (cond ((<= (fighter-light f) 1) (part f foe d))
+                      ((>= clock 26) (land-throw f foe d))))
+      (:throwing (when (>= clock 60) (enter f :free)))
+      ((:falling :dead)
+       (when (or (plusp (fighter-y f)) (plusp (fighter-vy f)))
+         (incf (fighter-x f) (fighter-vx f)) (incf (fighter-y f) (fighter-vy f)) (decf (fighter-vy f) 2)
+         (when (<= (fighter-y f) 0) (setf (fighter-y f) 0 (fighter-vy f) 0) (note d :land (fighter-x f) 0)
+           (when (eq (fighter-state f) :falling) (enter f :down)))))
+      (:down (when (>= clock 46) (enter f :rise)))
+      (:rise (when (>= clock 24) (enter f :free))))))
+
+;;; Bodies
+(defun confine (f d)
+  "Keep F between the gate and the wall. Return how far it was moved."
+  (let* ((x (fighter-x f)) (to (max (+ (duel-gate d) 300) (min (- (duel-wall d) 300) x))))
+    (setf (fighter-x f) to) (- x to)))
+(defun slide (f foe d)
+  (let ((left (fighter-slide f)))
+    (unless (zerop left)
+      (let ((by (if (plusp left) (ceiling left 9) (floor left 9))))
+        (decf (fighter-slide f) by) (incf (fighter-x f) by)
+        ;; With your back to the wall, the other one is pushed away instead.
+        (decf (fighter-x foe) (confine f d))))))
+(defun separate (a b d)
+  (flet ((solid (f) (not (member (fighter-state f) '(:down :rise :dead :falling :grabbed :throwing)))))
+    (let* ((dx (- (fighter-x a) (fighter-x b))) (over (- (* 2 +half+) (abs dx))))
+      (when (and (plusp over) (solid a) (solid b) (< (abs (- (fighter-y a) (fighter-y b))) 1000))
+        (let ((way (cond ((plusp dx) 1) ((minusp dx) -1) (t (- (fighter-facing a))))) (half (ceiling over 2)))
+          (incf (fighter-x a) (* way half)) (decf (fighter-x b) (* way half))
+          (decf (fighter-x b) (confine a d)) (decf (fighter-x a) (confine b d)))))))
+
+;;; Blows
+(defun touches-p (a b)
+  "Does the blow A is striking reach B on this tick?"
+  (let ((move (fighter-move a)))
+    (and move (not (fighter-landed a)) (eq :active (move-phase move (fighter-move-clock a)))
+         (not (untouchable-p b))
+         (<= -200 (* (fighter-facing a) (- (fighter-x b) (fighter-x a))) (+ (move-reach move) +half+))
+         (let ((base (+ (fighter-y b) (if (eq (fighter-state b) :air) 350 0))))
+           (and (< (+ (fighter-y a) (move-low move)) (+ (fighter-y b) (height-of b)))
+                (> (+ (fighter-y a) (move-high move)) base)))
+         (or (not (eq (move-level move) :throw))
+             (not (member (fighter-state b) '(:hurt :blocking :air :spring :hop :land)))))))
+(defun guards-p (f level)
+  (and (guarding-p f)
+       (case level (:low (crouching-p f)) (:overhead (not (crouching-p f))) (:mid t))))
+(defun parries-p (f)
+  (and (member (fighter-state f) '(:free :blocking)) (<= (fighter-guard f) +parry+) (>= (fighter-rested f) +parry-rest+)))
+(defun hurt (f by damage d)
+  "Take DAMAGE. Later hits of a combo do less."
+  (declare (type fixnum damage))
+  (let ((damage (floor (* damage (max 40 (- 115 (* 15 (max 1 (fighter-combo f)))))) 100)))
+    (setf (fighter-health f) (max 0 (- (fighter-health f) damage)))
+    (when (zerop (fighter-health f))
+      (note d :ko (fighter-x f) 1200)
+      (setf (duel-stop d) 40)
+      (when (eq f (duel-player d)) (setf (duel-over d) t))
+      (setf (fighter-landed by) :hit))))
+(defun strike (a b d)
+  (let* ((move (fighter-move a)) (facing (fighter-facing a)) (level (move-level move))
+         (x (- (fighter-x b) (* facing 200)))
+         (y (max 200 (+ (fighter-y a) (floor (+ (move-low move) (move-high move)) 2)))))
+    (flet ((finish (landed stun)
+             (setf (fighter-landed a) landed (duel-stop d) (max (duel-stop d) (move-stop move))
+                   (duel-exchange d) move (duel-by d) (if (eq a (duel-player d)) :player :rival) (duel-since d) (duel-tick d)
+                   (duel-edge d) (- stun (- (move-length move) (1+ (fighter-move-clock a)))))))
+      (cond
+        ((eq level :throw)
+         (note d :grab x y)
+         (enter b :grabbed) (enter a :throwing)
+         (setf (fighter-landed a) :hit (fighter-light b) +never+ (fighter-slide b) 0
+               (fighter-x b) (+ (fighter-x a) (* facing 480)) (fighter-facing b) (- facing))
+         (decf (fighter-x a) (confine b d)))
+        ((parries-p b)
+         (note d :parry x y)
+         (finish :parry 0)
+         (setf (duel-stop d) 22 (duel-edge d) -64 (fighter-guard b) +never+)
+         (enter b :free)
+         (if (eq (fighter-state a) :air)
+             (setf (fighter-move a) nil (fighter-vx a) (* -8 facing) (fighter-daze a) 50)
+             (progn (enter a :stagger 64) (setf (fighter-slide a) (* -200 facing)))))
+        ((guards-p b level)
+         (note d :block x y)
+         (finish :block (move-blockstun move))
+         (setf (fighter-slide b) (* facing (move-push move)))
+         (enter b :blocking (move-blockstun move)))
+        (t
+         (let* ((counter (and (fighter-move b) (eq :startup (move-phase (fighter-move b) (fighter-move-clock b)))))
+                (stun (+ (move-hitstun move) (if counter 10 0)))
+                (damage (floor (* (move-damage move) (if counter 120 100) (if (fighter-bonus a) 110 100)) 10000))
+                (falls (or (move-falls move) (plusp (fighter-y b)))))
+           (note d (if counter :counter :hit) x y)
+           (finish :hit stun)
+           (setf (fighter-combo b) (if (eq (fighter-state b) :hurt) (1+ (fighter-combo b)) 1))
+           (hurt b a damage d)
+           (cond ((or falls (zerop (fighter-health b)))
+                  (setf (duel-edge d) nil (fighter-vx b) (* facing 16) (fighter-vy b) 32 (fighter-slide b) 0 (fighter-daze b) 0)
+                  (enter b (if (zerop (fighter-health b)) :dead :falling)))
+                 (t (setf (fighter-slide b) (* facing (move-push move)))
+                    (enter b :hurt stun)))))))))
+(defun exchange-blows (a b d)
+  ;; Judge both before either lands, so blows can trade. A blow beats a throw.
+  (let ((ab (touches-p a b)) (ba (touches-p b a)) (theirs (fighter-move b)))
+    (flet ((throwing (f) (eq :throw (move-level (fighter-move f)))))
+      (cond ((and ab ba (throwing a) (throwing b)) (part a b d))
+            ((and ab ba (throwing a)) (strike b a d))
+            ((and ab ba (throwing b)) (strike a b d))
+            (t (when ab (strike a b d))
+               (when ba
+                 (setf (fighter-move b) theirs)
+                 (strike b a d)
+                 (when ab (setf (fighter-move b) nil))))))))
+
+;;; The road
+(defun meet (d)
+  "Send in the next rival."
+  (let* ((from (fighter-x (duel-player d))) (x (- from 6200)))
+    (multiple-value-bind (style brain) (funcall (duel-next d) d)
+      (setf (duel-rival d) (make-fighter style x 1 ()) (duel-brain d) brain (duel-gate d) (- x 1500)))))
+(defun make-duel* (&key style gear next think (seed 1))
+  "NEXT is called with the duel for each new rival's style and brain. THINK is called
+each tick with the duel and returns the rival's buttons."
+  (let* ((you (make-fighter style 0 -1 gear))
+         (d (%make-duel :player you :rival you :next next :think think :seed (logand seed #xffffffff)
+                        :wall 1200)))
+    (meet d) d))
+(defun step-duel (d mask)
+  "Advance one tick with the player's buttons in MASK."
+  (let* ((you (duel-player d)) (rival (duel-rival d)) (frozen (plusp (duel-stop d)))
+         (reply (funcall (duel-think d) d)))
+    (read-hands you mask frozen) (read-hands rival reply frozen)
+    (if frozen
+        (decf (duel-stop d))
+        (progn
+          (act you rival d) (act rival you d)
+          (slide you rival d) (slide rival you d)
+          (confine you d) (confine rival d)
+          (separate you rival d)
+          (exchange-blows you rival d)
+          (setf (duel-wall d) (min (duel-wall d) (+ (fighter-x you) +retreat+)))
+          (when (and (eq (fighter-state rival) :dead) (>= (fighter-clock rival) 100) (not (duel-over d)))
+            (incf (duel-wins d))
+            (setf (fighter-health you) (min (fighter-full you) (+ (fighter-health you) (floor (fighter-full you) 8))))
+            (note d :open (duel-gate d) 1200)
+            (meet d))))
+    (incf (duel-tick d))
+    d))
+
+(defun digest (d)
+  "A number that differs when two fights differ."
+  (let ((h 17))
+    (declare (type (unsigned-byte 32) h))
+    (flet ((mix (n) (setf h (logand #xffffffff (+ (* h 16777619) (logand n #xffffffff))))))
+      (dolist (f (list (duel-player d) (duel-rival d)))
+        (mix (fighter-x f)) (mix (fighter-y f)) (mix (fighter-health f)) (mix (fighter-clock f)) (mix (fighter-serial f))
+        (mix (sxhash (symbol-name (fighter-state f)))))
+      (mix (duel-wall d)) (mix (duel-seed d)) (mix (duel-wins d)) (mix (duel-stop d)) (mix (duel-tick d)))
+    h))

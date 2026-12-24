@@ -4,7 +4,8 @@
   (:use :cl)
   (:export :+ticks-per-second+ :ticks
            :move :move-name :move-startup :move-active :move-recovery :move-damage :move-reach
-           :move-hitstun :move-blockstun :move-cancels
+           :move-hitstun :move-blockstun :move-cancels :move-level :move-low :move-high :move-step :move-push
+           :move-stop :move-falls :move-safe :move-crouch
            :defmove :find-move :move-length :move-phase :on-hit :on-block
            :gear :gear-name :gear-note :defgear :find-gear :alter :equip))
 (in-package :defmove.moves)
@@ -23,7 +24,16 @@
   (reach 0 :type fixnum :read-only t)
   (hitstun 0 :type fixnum :read-only t)
   (blockstun 0 :type fixnum :read-only t)
-  (cancels () :type list :read-only t)) ; names of the moves that may interrupt this one
+  (cancels () :type list :read-only t)  ; names of the moves that may interrupt this one
+  (level :mid :type (member :mid :low :overhead :throw) :read-only t)
+  (low 700 :type fixnum :read-only t)   ; the height of the blow, from and to
+  (high 1500 :type fixnum :read-only t)
+  (step 0 :type fixnum :read-only t)    ; ground covered by the end of the active ticks
+  (push 250 :type fixnum :read-only t)
+  (stop 10 :type fixnum :read-only t)   ; how long both fighters freeze on contact
+  (falls nil :type boolean :read-only t)
+  (safe 0 :type fixnum :read-only t)    ; ticks at the start when nothing can hit you
+  (crouch nil :type boolean :read-only t))
 
 (defun make-move (&rest fields)
   (let ((move (apply #'%make-move fields)))
@@ -32,7 +42,8 @@
                (unless (>= (funcall reader move) least)
                  (error "~a of ~a must be at least ~d." reader (move-name move) least)))))
       (need 1 'move-startup 'move-active)
-      (need 0 'move-recovery 'move-damage 'move-reach 'move-hitstun 'move-blockstun))
+      (need 0 'move-recovery 'move-damage 'move-reach 'move-hitstun 'move-blockstun 'move-push 'move-stop 'move-safe))
+    (unless (< (move-low move) (move-high move)) (error "~a has no height." (move-name move)))
     move))
 
 (defvar *moves* (make-hash-table))
@@ -59,11 +70,15 @@
 (defun %alter (move changes)
   (let ((fields (list :name (move-name move) :startup (move-startup move) :active (move-active move)
                       :recovery (move-recovery move) :damage (move-damage move) :reach (move-reach move)
-                      :hitstun (move-hitstun move) :blockstun (move-blockstun move) :cancels (move-cancels move))))
+                      :hitstun (move-hitstun move) :blockstun (move-blockstun move) :cancels (move-cancels move)
+                      :level (move-level move) :low (move-low move) :high (move-high move) :step (move-step move)
+                      :push (move-push move) :stop (move-stop move) :falls (move-falls move) :safe (move-safe move)
+                      :crouch (move-crouch move))))
     (loop for (field change) on changes by #'cddr
           do (setf (getf fields field) (funcall change (getf fields field))))
     ;; Stacked gear can make a move quick, but never instant.
-    (loop for (field least) in '((:startup 1) (:active 1) (:recovery 0) (:damage 0) (:reach 0) (:hitstun 0) (:blockstun 0))
+    (loop for (field least) in '((:startup 1) (:active 1) (:recovery 0) (:damage 0) (:reach 0) (:hitstun 0) (:blockstun 0)
+                               (:push 0) (:stop 0) (:safe 0))
           do (setf (getf fields field) (max least (getf fields field))))
     (apply #'make-move fields)))
 (defmacro alter (move &rest changes)

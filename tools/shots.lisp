@@ -1,0 +1,30 @@
+;;;; Save stills of a bout to build/: sbcl --script tools/shots.lisp [seed] [rival]
+(require :asdf)
+(let ((root (merge-pathnames "../" (make-pathname :name nil :type nil :defaults *load-truename*))))
+  (asdf:initialize-output-translations
+   `(:output-translations (t (,(merge-pathnames "build/fasl/" root) :implementation)) :ignore-inherited-configuration))
+  (asdf:load-asd (merge-pathnames "defmove.asd" root))
+  (let ((*error-output* *standard-output*)) (asdf:load-system "defmove/sketch"))
+  (load (merge-pathnames "tests/bout.lisp" root))
+  (setf *default-pathname-defaults* root))
+(defpackage :defmove.shots (:use :cl :defmove.duel :defmove.run :defmove.sketch :defmove.bout))
+(in-package :defmove.shots)
+(defun save (p name)
+  (with-open-file (out (format nil "build/~a.ppm" name) :direction :output :if-exists :supersede :element-type '(unsigned-byte 8))
+    (map nil (lambda (c) (write-byte (char-code c) out)) (format nil "P6 ~d ~d 255~%" (picture-w p) (picture-h p)))
+    (loop for v across (picture-pixels p) do (write-byte (ldb (byte 8 16) v) out) (write-byte (ldb (byte 8 8) v) out) (write-byte (ldb (byte 8 0) v) out))))
+(let* ((args (cdr sb-ext:*posix-argv*)) (seed (if (first args) (parse-integer (first args)) 3))
+       (only (and (second args) (find-symbol (string-upcase (second args)) :defmove.roster)))
+       (run (bout :person seed :only only :ticks 6000)) (n (run-count run)) (p (make-picture* 600 320)) (shot 0) (last nil))
+  (seek run 0)
+  ;; One still for each new thing somebody does.
+  (loop while (and (< shot 24) (advance run)) do
+    (let* ((d (run-duel run)) (a (duel-player d)) (b (duel-rival d))
+           (now (list (fighter-state a) (and (fighter-move a) (opening-p a)) (fighter-state b) (and (fighter-move b) (opening-p b)))))
+      (when (and (not (equal now last)) (< (gap a b) 3000) (zerop (mod (run-past run) 2)))
+        (setf last now) (sketch p d :boxes (oddp shot)) (save p (format nil "shot-~2,'0d" shot)) (incf shot))))
+  (sb-ext:gc :full t)
+  (let ((from (get-internal-real-time)) (bytes (sb-ext:get-bytes-consed)))
+    (dotimes (i 200) (sketch p (run-duel run)))
+    (format t "~d stills from ~d ticks. A picture takes ~,2f ms and ~d bytes.~%" shot n
+            (/ (- (get-internal-real-time) from) 200000.0) (floor (- (sb-ext:get-bytes-consed) bytes) 200))))
