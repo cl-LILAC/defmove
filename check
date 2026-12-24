@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$(realpath "$0")")"
+mkdir -p build
+sbcl --noinform --no-userinit --no-sysinit --script tests/rules.lisp
