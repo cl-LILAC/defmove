@@ -34,7 +34,7 @@
       (light-sprite *flame* p (* big 190 flick) '(255 205 120)) (light-sprite *halo* p (* big 620 flick) '(150 84 34)))))
 (defun shadows (x-you x-it coat effigy heave)
   "Find where the fighters' shadows fall. Draw the ground first."
-  (clear *mask*) (let ((*mode* :shadow)) (swordsman x-you coat) (sentry x-it effigy :heave heave)))
+  (clear *mask*) (let ((*mode* :shadow)) (swordsman x-you coat) (rival x-it effigy :heave heave)))
 (defun heaving () (wave 1 .1))
 
 (defmacro picture ((&key (height 1330) (up 330) (dist 8000) (width .78) (x 0) mist) &body body)
@@ -46,14 +46,14 @@
 
 ;;; 1. Reliquary. Candles, bone, tarnished gold, deep red.
 (defun reliquary ()
-  (let* ((coat (make-coat :cloth '(74 66 104) :lining '(120 26 36) :scarf '(206 34 42) :metal '(190 176 168) :leather '(92 62 50) :skin '(236 200 172) :blade '(244 246 255) :lantern '(255 196 96)))
+  (let* ((coat (make-coat :cloth '(118 108 168) :lining '(150 34 44) :scarf '(206 34 42) :metal '(190 176 168) :leather '(92 62 50) :skin '(236 200 172) :blade '(244 246 255) :lantern '(255 196 96)))
          (it (make-effigy :stone '(206 190 162) :dark '(96 78 74) :trim '(220 160 62) :cloth '(170 28 36) :face '(250 236 208) :heart '(255 122 40) :edge '(255 250 236)))
          (wall '(98 62 56)) (bone '(196 172 134)) (gold '(214 150 60)) (heave (heaving)) (flick (+ 1 (* .07 (wave 3)) (* .05 (wave 5 .3)))))
     (picture (:mist '((20 7 14) 9500 17000))
       (backdrop '((0 . (12 4 10)) (1 . (26 8 14))))
       (let ((*sky* '(.13 .08 .13)) (*ground* '(.2 .1 .08)) (*sun* (unit (v -.35 -.55 1)))
             (*lights* (list (list (v 0 -9000 3000) (shade '(1.9 1.05 .5) flick) 9500) (list (v -4300 -2300 1500) (shade '(1.5 .8 .36) flick) 5600) (list (v 4300 -2300 1500) (shade '(1.5 .8 .36) (- 2 flick)) 5600)
-                            (list (v 0 2600 3600) '(.5 .34 .28) 7000) (list (v (- *you* 100) 500 850) '(.9 .6 .28) 1900))))
+                            (list (v 0 2600 3600) '(.5 .34 .28) 7000) (list (v (- *you* 100) 500 850) '(1.2 .85 .45) 2100))))
         (floor-of *checks* '(150 92 80) :scale 2100)
         (shadows *you* *it* coat it heave) (cast-shadows '(.36 .3 .36))
         ;; A strip of carpet leads to the altar.
@@ -85,8 +85,8 @@
           (sheet (coerce (loop for j to 8 for n = (/ j 8.0) collect (coerce (loop for i to 4 collect (v (+ x (* 210 (- i 2))) (- -3000 (* 90 (sin (+ i (* 5 n) (* .5 (wave 1 n)))))) (- 5400 (* 3300 n) (* (if (= i 2) 330 (if (member i '(1 3)) 170 0)) (expt n 8))))) 'vector)) 'vector) *brocade* '(150 24 32) :vs 256))
         ;; Candles in drifts
         (dolist (s '(-1 1))
-          (dotimes (i 15)
-            (let* ((x (* s (+ 2900 (* 1500 (noise i 1 s))))) (y (- -2100 (* 1100 (noise i 2 s)))) (step (* 150 (floor (* 4 (noise i 5 s))))))
+          (dotimes (i 11)
+            (let* ((x (* s (+ 3350 (* 1500 (noise i 1 s))))) (y (- -2100 (* 1100 (noise i 2 s)))) (step (* 150 (floor (* 4 (noise i 5 s))))))
               (when (plusp step) (slab (- x 90) (+ x 90) (- y 90) (+ y 90) 0 step *stone* (shade bone .7)))
               (candle x y step (+ 120 (* 260 (noise i 3 s))) :seed (+ i (* 40 s))))))
         (dotimes (i 9) (candle (* 330 (- i 4)) -11000 1370 (+ 160 (* 200 (noise i 8))) :seed i :big 1.6))
@@ -100,7 +100,7 @@
         (let ((*rim* '(1.0 .55 .3)) (*lift* .1)
               (*lights* (list* (list (v .1 .75 .65) '(.80 .66 .58)) *lights*)))
           (swordsman *you* coat :breath (wave 1))
-          (sentry *it* it :heave heave
+          (rival *it* it :heave heave
                   :dress (lambda (h g way) (declare (ignorable g way))
                            ;; It wears the candles people lit for it.
                            (loop for (x y z tall) in '((-60 540 2130 150) (60 640 2110 100) (-160 480 2120 210) (30 -540 2090 130) (110 -600 2060 180) (150 170 2320 120) (110 60 2350 190) (60 150 2250 90) (120 -40 2310 130)) for i from 0
@@ -147,7 +147,7 @@
                (fighters ()
                  (let ((*rim* '(.55 1.0 .92)) (*lift* .1) (*lights* (list* (list (v .15 .7 .72) '(.66 .76 .72)) *lights*)))
                    (swordsman *you* coat :breath (wave 1))
-                   (sentry *it* it :heave heave
+                   (rival *it* it :heave heave
                            :dress (lambda (h g way)
                                     ;; Weed on the blade and shoulders, and barnacles where it stood still
                                     (loop for i below 9 for p = (v+ (v+ g (v* way (+ 60 (* 125 i)))) '(20 60 60)) for long = (+ 260 (* 420 (noise i 1 60)))
@@ -193,7 +193,7 @@
         (let* ((*sky* '(.52 .36 .56)) (*ground* '(.36 .2 .24)) (*sun* (unit (v -.32 -.95 .62)))
                (*lights* (list (list (unit (v -.25 -.9 .42)) '(1.15 .62 .28)) (list (v (- *you* 100) 500 850) '(.7 .4 .16) 1700))))
           ;; Sun, clouds and hills
-          (set-fog *s* 226 122 88 90000 90000) (let ((c (v -1500 -30000 5200))) (light-sprite *halo* c 24000 '(190 92 40) :bias 0) (light-sprite *orb* c 6000 '(255 240 190) :mode :mix :alpha 256 :bias 0))
+          (set-fog *s* 226 122 88 90000 90000) (let ((c (v 1160 -30000 2300))) (light-sprite *halo* c 19000 '(190 92 40) :bias 0) (light-sprite *orb* c 3500 '(255 240 190) :mode :mix :alpha 256 :bias 0))
           (set-fog *s* 226 122 88 90000 90000)
           (loop for (x z w tall) in '((-9000 10500 9000 330) (4500 8800 11000 420) (9000 12600 9000 380) (-3500 7000 7000 210) (3000 5400 5200 160) (-12000 7600 8000 260)) for i from 0
                 do (plane (v (- (+ x (* 160 (wave 1 (* .1 i)))) (/ w 2)) -29500 z) (v w 0 0) (v 0 0 tall) *ribbon* (if (< z 7500) '(255 150 96) '(206 92 110)) :mode :mix :alpha 170 :cell 30000 :scale w))
@@ -221,7 +221,7 @@
             (let ((p (v x y 10)) (d (v (* s (cos a)) (* s (sin a)) 0)) (e (v (* s -.7 (sin a)) (* s .7 (cos a)) 0))) (sheet (vector (vector (v- (v- p d) e) (v- (v+ p d) e)) (vector (v+ (v- p d) e) (v+ (v+ p d) e))) *leaf* (nth (mod i 4) reds)))))
           (let ((*rim* '(1.5 .85 .42)) (*lift* .1) (*lights* (list* (list (v .2 .75 .55) '(.50 .42 .56)) *lights*)))
             (swordsman *you* coat :breath (wave 1))
-            (sentry *it* it :heave heave
+            (rival *it* it :heave heave
                     :dress (lambda (h g way) (declare (ignore g way))
                              ;; A tree took root in it while it slept.
                              (flet ((spray (x y z way long seed) (let ((p (at (v x y (+ z h)))) (*rim* '(.8 .4 .2))) (let ((*place* nil)) (branch p (unit way) long 48 1 seed)))))
@@ -236,4 +236,6 @@
             (loop for i below 26 do (let ((x (+ (if (evenp i) -2700 1900) (* 900 (noise i 1 56)))) (tall (+ 200 (* 330 (noise i 2 56))))) (sheet (vector (vector (v (- x 20) 3500 0) (v (+ x 20) 3500 0)) (vector (v (+ x 70 (* 40 (wave 1 (noise i 3 56)))) 3500 tall) (v (+ x 80 (* 40 (wave 1 (noise i 3 56)))) 3500 tall))) *plain* '(120 66 66))))))))))
 
 (defparameter *ribbon* (texture-of (x y) (* 255 (expt (max 0 (- 1 (/ (abs (- y 31.5)) 32))) 1.3))))
-(defparameter *studies* '((reliquary . "reliquary") (drowned . "drowned") (last-light . "last-light")))
+(defparameter *studies*
+  (append '((reliquary . "reliquary") (drowned . "drowned") (last-light . "last-light"))
+          (list (cons (lambda () (let ((*rival* 'locust)) (reliquary))) "locust") (cons (lambda () (let ((*rival* 'fencer)) (last-light))) "fencer"))))

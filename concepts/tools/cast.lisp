@@ -156,3 +156,110 @@
           (ball (- -20 (* 60 i)) (+ 560 (* 45 i)) (+ 1960 h (* -30 i)) (- 290 (* 22 i)) (- 250 (* 16 i)) (- 190 (* 12 i)) *stone* (if (= i 1) trim stone) :sides 9 :rings 4))
         (loop for i from 1 downto 0 do (ball (+ 40 (* 40 i)) (- -540 (* 60 i)) (+ 1930 h (* -90 i)) 250 230 180 *stone* (if (= i 1) trim stone) :sides 9 :rings 4))
         (when dress (funcall dress h g* way))))))
+
+(defun visage (e &key (crown t))
+  "The face they all share, looking forward, with the origin inside the head."
+  (let ((c (effigy-face e)))
+    (tube '((-5 0 -125 58 62) (8 0 -65 104 98) (2 0 35 118 110) (-20 0 115 100 96) (-35 0 160 30 30)) *stone* c :sides 9 :glow .1)
+    (dolist (s '(-54 54)) (tube `((102 ,(- s 28) 27 7 14) (114 ,s 17 9 14) (102 ,(+ s 28) 27 7 14)) *plain* '(38 30 34) :front '(0 0 1) :sides 4))
+    (tube '((112 0 25 10 14) (132 0 -15 16 18) (110 0 -35 8 14)) *plain* c :sides 5)
+    (tube '((106 -26 -65 6 8) (112 0 -69 7 8) (106 26 -65 6 8)) *plain* '(58 40 42) :front '(0 0 1) :sides 4)
+    (when crown
+      (tube '((-45 0 -35 184 172) (-65 0 55 172 162) (-90 0 175 126 118) (-110 0 235 40 40)) *iron* (effigy-trim e) :sides 10 :cap nil
+            :shape (lambda (a n) (declare (ignore n)) (if (< (abs (- (mod (+ a 3.14159) +tau+) 3.14159)) .85) .3 1))))))
+(defun bone (pts radii tex c &key (sides 6)) (tube (loop for p in pts for r in radii collect (append p (if (listp r) r (list r)))) tex c :sides sides))
+
+(defun locust (x e &key (heave 0))
+  "Folded up in the air and about to come down. Two arms hold sickles. The other two never stopped praying."
+  (in-place (x 0 (+ 120 (* 40 heave)) :yaw 0.45 :way -1)
+    (let* ((wrap (effigy-stone e)) (dark (effigy-dark e)) (trim (effigy-trim e)) (flap (wave 2)))
+      ;; The shroud it was buried in, which it has learned to use
+      (dolist (s '(-1 1))
+        (sheet (coerce (loop for j to 7 for n = (/ j 7.0) collect
+                         (coerce (loop for i to 16 for u = (/ i 16.0) for a = (+ (mix 1.95 2.95 u) (* .09 flap n)) ; the angle from straight ahead
+                                       for tip = (abs (cos (* 6.2832 u))) for r = (* n 1330 (- 1 (* .3 n (- 1 tip)) (* .12 u)))
+                                       collect (at (v (+ 150 (* r (cos a))) (* s (+ 90 (* n (- 640 (* 260 u)))))
+                                                      (+ 1850 (* r (sin a)) (* 34 n (sin (+ (* 12 u) (* 2 s) (* +tau+ *time*))))))))
+                                 'vector)) 'vector)
+               *cloth* (lambda (u n p) (declare (ignore p))
+                         (shade (mixl (effigy-cloth e) (shade (effigy-cloth e) .5) n) (if (> (abs (cos (* 6.2832 u))) .93) .45 1.15))))
+        ;; The bones it stretched the cloth over
+        (dolist (u '(0 .5 1.0))
+          (flet ((p (n) (let* ((a (+ (mix 1.95 2.95 u) (* .09 flap n))) (r (* n 1330 (- 1 (* .12 u))))) (list (+ 150 (* r (cos a))) (* s (+ 92 (* n (- 640 (* 260 u))))) (+ 1850 (* r (sin a)))))))
+            (bone (list (p 0) (p .5) (p 1.03)) '(30 20 5) *stone* wrap :sides 5))))
+      ;; Legs that bend like nothing anybody buried
+      (loop for s in '(-1 1) for d in '(-130 0) do
+        (bone `((-190 ,(* s 100) 1500) (,(+ d -430) ,(* s 210) 1800) (,(+ d -640) ,(* s 220) 2130)) '(105 96 50) *bands* wrap :sides 7)
+        (ball (+ d -650) (* s 220) 2140 72 66 72 *iron* trim :sides 6 :rings 4)
+        (bone `((,(+ d -650) ,(* s 220) 2130) (,(+ d -690) ,(* s 215) 1640) (,(+ d -560) ,(* s 200) 1130)) '(48 40 34) *bands* wrap)
+        (bone `((,(+ d -560) ,(* s 200) 1130) (,(+ d -330) ,(* s 200) 960) (,(+ d -190) ,(* s 200) 900)) '(40 34 6) *iron* dark))
+      ;; A body with room inside
+      (bone '((-250 0 1430) (-170 0 1520) (-60 0 1610)) '(60 108 72) *bands* wrap :sides 8)
+      (bone '((-60 0 1610) (60 0 1680) (240 0 1790)) '(46 44 50) *stone* dark)
+      (dotimes (i 5)
+        (let* ((n (/ i 4.0)) (x (mix 0 235 n)) (z (mix 1600 1770 n)) (r (+ 118 (* 62 (sin (* 2.6 (+ .15 n)))))))
+          (dotimes (k 10) (let ((a (* +tau+ (/ k 10.0))) (b (* +tau+ (/ (1+ k) 10.0))))
+            (flet ((p (a) (list (+ x (* r .55 (sin a) -1)) (* r (cos a)) (+ z (* r .95 (sin a)))))) (bone (list (p a) (p b)) '(19 19) *plain* wrap :sides 4))))))
+      (ball 110 0 1660 88 80 88 *plain* (effigy-heart e) :sides 7 :rings 5 :glow 1.1)
+      (light-sprite *halo* (at (v 150 160 1660)) (+ 900 (* 110 heave)) (shade (effigy-heart e) .6))
+      (bone '((215 -290 1830) (240 0 1880) (215 290 1830)) '(66 90 66) *bands* wrap :sides 7)
+      ;; Neck too long, face as calm as ever
+      (bone '((240 0 1860) (390 20 1960) (500 40 1930)) '(58 46 52) *bands* wrap)
+      (in-place (590 50 1950 :pitch -.22 :yaw .2) (visage e)
+        (dolist (s '(-60 60)) (bone `((40 ,s 160) (180 ,(* 2 s) 420) (-120 ,(* 3 s) 640)) '(15 11 3) *plain* trim :sides 4)))
+      ;; Hands at prayer
+      (dolist (s '(-1 1)) (bone `((250 ,(* s 150) 1730) (400 ,(* s 190) 1530) (560 ,(* s 24) 1600) (640 ,(* s 12) 1700)) '(38 34 28 10) *stone* (effigy-face e)))
+      ;; Sickles where the other hands were
+      (loop for s in '(-1 1) for (ex ez wx wz) in '((520 2290 900 2000) (430 2330 860 2130)) do
+        (bone `((215 ,(* s 290) 1830) (,ex ,(* s 430) ,ez)) '(72 52) *bands* wrap)
+        (ball ex (* s 430) ez 64 60 64 *iron* trim :sides 6 :rings 4)
+        (bone `((,ex ,(* s 430) ,ez) (,(mix ex wx .5) ,(* s 390) ,(+ 30 (mix ez wz .5))) (,wx ,(* s 330) ,wz)) '(56 66 40) *bands* wrap)
+        (tube (loop for (dx dz w) in '((-30 40 30) (120 -20 58) (260 -170 62) (340 -380 52) (350 -600 34) (290 -800 3)) collect (list (+ wx dx) (* s 330) (+ wz dz) w 9)) *plain* (effigy-edge e) :front '(1 0 .6) :sides 4 :glow .7)
+        (when (= s 1) (light-sprite *glint* (at (v (+ wx 290) 340 (- wz 790))) (+ 420 (* 120 (wave 2))) '(200 196 190)))))))
+
+(defun fencer (x e &key (heave 0))
+  "It holds its own head out for you to swing at. The long blade is waiting behind."
+  (in-place (x 0 0 :yaw 0.4 :way -1)
+    (let* ((stone (effigy-stone e)) (dark (effigy-dark e)) (trim (effigy-trim e)) (h (* 16 heave)) (heart (effigy-heart e)))
+      ;; A train that drags behind, and legs like a wading bird's
+      (sheet (coerce (loop for j to 9 for n = (/ j 9.0) collect
+                       (coerce (loop for i to 8 for a = (mix 1.35 4.93 (/ i 8.0)) for r = (+ 135 (* 230 n))
+                                     collect (at (v (- (* r (cos a)) (* 760 n n n) (* 50 n (wave 1 (* .3 n)))) (* r 1.05 (sin a)) (+ (max 12 (- 1390 (* 1480 n))) (* 26 n (sin (* 5 a))) h)))) 'vector)) 'vector)
+             *pleats* (lambda (u n p) (declare (ignore u p)) (mixl (effigy-cloth e) (shade (effigy-cloth e) .55) n)) :us 128)
+      (flet ((leg (s kx kz fx)
+               (bone `((0 ,(* s 80) 1380) (,(* .5 kx) ,(* s 105) ,(mix 1380 kz .5)) (,kx ,(* s 120) ,kz)) '(98 82 54) *cloth* dark :sides 7)
+               (ball kx (* s 120) kz 62 58 70 *iron* trim :sides 6 :rings 4)
+               (bone `((,kx ,(* s 120) ,kz) (,(mix kx fx .35) ,(* s 125) ,(mix kz 60 .35)) (,fx ,(* s 130) 70)) '(56 66 36) *bands* stone :sides 7)
+               (bone `((,(- fx 30) ,(* s 130) 60) (,(+ fx 90) ,(* s 130) 46) (,(+ fx 330) ,(* s 130) 14)) '(46 40 5) *iron* stone)))
+        (leg -1 330 790 480) (leg 1 -60 760 -400))
+      ;; Laced in far too tightly
+      (tube `((0 0 ,(+ 1330 h) 150 180) (0 0 ,(+ 1430 h) 165 190) (5 0 ,(+ 1570 h) 88 98) (15 0 ,(+ 1720 h) 132 160) (25 0 ,(+ 1870 h) 175 225) (15 0 ,(+ 1985 h) 120 190) (15 0 ,(+ 2060 h) 62 66)) *pleats* stone :sides 12 :us 96)
+      (loop for z in '(1500 1570 1640) do (tube `((,(if (= z 1570) 5 8) 0 ,(+ z h) ,(if (= z 1570) 98 122) ,(if (= z 1570) 108 138)) (8 0 ,(+ z 24 h) ,(if (= z 1570) 98 122) ,(if (= z 1570) 108 138))) *bands* trim :sides 12 :cap nil))
+      (tube `((158 60 ,(+ 1720 h) 8 5) (196 74 ,(+ 1810 h) 12 26) (206 78 ,(+ 1880 h) 12 34) (160 66 ,(+ 1960 h) 8 6)) *plain* heart :sides 5 :glow .9)
+      ;; A stone ruff with nothing on it
+      (sheet (coerce (loop for (r z) in '((60 2050) (240 2075) (390 2120) (400 2142) (240 2105) (60 2085)) collect
+                       (coerce (loop for i below 36 for a = (* +tau+ (/ i 36.0)) collect (at (v (+ 15 (* r (cos a))) (* r (sin a)) (+ z h (* (/ r 400.0) (if (evenp i) 34 -34)))))) 'vector)) 'vector)
+             *stone* (effigy-face e) :wrap t)
+      (tube `((15 0 ,(+ 2080 h) 50 52) (15 0 ,(+ 2130 h) 40 42)) *plain* heart :sides 7 :glow .8)
+      (let ((p (at (v 15 0 (+ 2280 h)))) (k (+ 1 (* .1 (wave 3))))) (light-sprite *flame* p (* 430 k) (shade heart .9)) (light-sprite *halo* p (* 1000 k) (shade heart .5)))
+      ;; The bait
+      (dolist (s '(-1 1)) (ball 5 (* s 215) (+ 1950 h) 92 88 100 *stone* trim :sides 8 :rings 4))
+      (bone `((20 -225 ,(+ 1930 h)) (330 -270 ,(+ 1720 h)) (720 -120 ,(+ 1800 h))) '(66 50 40) *cloth* dark)
+      (bone `((300 -268 ,(+ 1735 h)) (400 -240 ,(+ 1735 h)) (660 -145 ,(+ 1785 h))) '(62 66 44) *bands* stone)
+      (in-place (780 -60 (+ 1650 h (* 14 (wave 1 .3))) :yaw (+ .35 (* .1 (wave 1))) :scale 1.12)
+        (visage e)
+        (loop for i below 7 do (bone `((,(- -70 (* 9 i)) ,(* 32 (- i 3)) 100) (,(- -100 (* 10 i)) ,(* 42 (- i 3)) -120) (,(- -150 (* 20 (wave 1 (* .1 i)))) ,(* 44 (- i 3)) ,(- -330 (* 30 (mod (* i 3) 5))))) '(26 22 3) *cloth* dark :sides 4)))
+      (ball 740 -105 (+ 1880 h) 52 58 50 *stone* stone :sides 6 :rings 4)
+      ;; The trap
+      (let* ((hand (list -560 330 (+ 1960 h))) (tip (list -1150 200 (+ 3010 h (* 24 heave)))) (way (unit (v- tip hand))) (g (v+ hand (v* way 110))))
+        (bone `((20 225 ,(+ 1930 h)) (-240 480 ,(+ 1760 h)) ,hand) '(70 52 40) *cloth* dark)
+        (bone `((-215 460 ,(+ 1770 h)) (-300 460 ,(+ 1800 h)) (-510 355 ,(+ 1930 h))) '(64 70 46) *bands* stone)
+        (tube (list (append (v- hand (v* way 150)) '(22 22)) (append g '(22 22))) *bands* dark :sides 6)
+        (ball (first hand) (second hand) (third hand) 56 54 54 *stone* stone :sides 6 :rings 4)
+        (tube (list (append (v+ g '(-120 0 -60)) '(14 14)) (append g '(30 30)) (append (v+ g '(120 0 60)) '(14 14))) *iron* trim :sides 6)
+        (tube (loop for n in '(0 .1 .5 .85 1) for w in '(24 27 23 15 2) collect (append (v+ (mixl g tip n) (v* '(-70 0 -40) (sin (* 3.1416 n)))) (list w 8))) *plain* (effigy-edge e) :front '(1 0 .55) :sides 4 :glow .8)
+        (light-sprite *glint* (at (mixl g tip (mix .15 .9 *time*))) (+ 520 (* 120 (wave 2))) '(200 196 190))))))
+
+(defvar *rival* 'sentry)
+(defun rival (x e &key dress (heave 0))
+  (ecase *rival* (sentry (sentry x e :dress dress :heave heave)) (locust (locust (- x 180) e :heave heave)) (fencer (fencer (+ x 60) e :heave heave))))
