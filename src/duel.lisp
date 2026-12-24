@@ -1,6 +1,6 @@
 ;;;; The rules of a fight. One call to STEP is one tick. Both fighters are driven
 ;;;; by the same eight buttons, so the machine can do nothing that you cannot.
-;;;; Positions are millimetres on one line. Left is negative, and is onwards.
+;;;; Positions are millimetres on one line. Right is positive, and is onwards.
 (defpackage :defmove.duel
   (:use :cl :defmove.moves)
   (:export :+left+ :+right+ :+up+ :+down+ :+light+ :+heavy+ :+special+ :+guard+
@@ -45,7 +45,7 @@
   (style nil :type style)
   (kit () :type list)                   ; commands and the moves they give, after gear
   (x 0 :type fixnum) (y 0 :type fixnum) (vx 0 :type fixnum) (vy 0 :type fixnum)
-  (facing -1 :type (integer -1 1))
+  (facing 1 :type (integer -1 1))
   (state :free :type symbol) (clock 0 :type fixnum) (stun 0 :type fixnum)
   (move nil :type (or null move)) (move-clock 0 :type fixnum)
   (landed nil :type symbol)             ; how the present move met its target
@@ -253,8 +253,8 @@
 
 ;;; Bodies
 (defun confine (f d)
-  "Keep F between the gate and the wall. Return how far it was moved."
-  (let* ((x (fighter-x f)) (to (max (+ (duel-gate d) 300) (min (- (duel-wall d) 300) x))))
+  "Keep F between the wall and the gate. Return how far it was moved."
+  (let* ((x (fighter-x f)) (to (max (+ (duel-wall d) 300) (min (- (duel-gate d) 300) x))))
     (setf (fighter-x f) to) (- x to)))
 (defun slide (f foe d)
   (let ((left (fighter-slide f)))
@@ -356,15 +356,15 @@
 ;;; The road
 (defun meet (d)
   "Send in the next rival."
-  (let* ((from (fighter-x (duel-player d))) (x (- from 6200)))
+  (let* ((from (fighter-x (duel-player d))) (x (+ from 6200)))
     (multiple-value-bind (style brain) (funcall (duel-next d) d)
-      (setf (duel-rival d) (make-fighter style x 1 ()) (duel-brain d) brain (duel-gate d) (- x 1500)))))
+      (setf (duel-rival d) (make-fighter style x -1 ()) (duel-brain d) brain (duel-gate d) (+ x 1500)))))
 (defun make-duel* (&key style gear next think (seed 1))
   "NEXT is called with the duel for each new rival's style and brain. THINK is called
 each tick with the duel and returns the rival's buttons."
-  (let* ((you (make-fighter style 0 -1 gear))
+  (let* ((you (make-fighter style 0 1 gear))
          (d (%make-duel :player you :rival you :next next :think think :seed (logand seed #xffffffff)
-                        :wall 1200)))
+                        :wall -1200)))
     (meet d) d))
 (defun step-duel (d mask)
   "Advance one tick with the player's buttons in MASK."
@@ -379,7 +379,7 @@ each tick with the duel and returns the rival's buttons."
           (confine you d) (confine rival d)
           (separate you rival d)
           (exchange-blows you rival d)
-          (setf (duel-wall d) (min (duel-wall d) (+ (fighter-x you) +retreat+)))
+          (setf (duel-wall d) (max (duel-wall d) (- (fighter-x you) +retreat+)))
           (when (and (eq (fighter-state rival) :dead) (>= (fighter-clock rival) 100) (not (duel-over d)))
             (incf (duel-wins d))
             (setf (fighter-health you) (min (fighter-full you) (+ (fighter-health you) (floor (fighter-full you) 8))))

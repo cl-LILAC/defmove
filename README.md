@@ -3,7 +3,7 @@
 A fighting game that is also a dungeon crawler. Part of
 [LILAC](https://github.com/cl-LILAC).
 
-You walk left. Someone is in the way. Beat them one on one, keep walking, and
+You walk right. Someone is in the way. Beat them one on one, keep walking, and
 fight the boss at the end. What you find along the way changes how your moves
 work, so by the end of a run you have built your own fighter.
 

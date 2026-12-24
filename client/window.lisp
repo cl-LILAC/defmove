@@ -134,12 +134,12 @@
          (wide (max 100 (- (floor w 2) 90))) (right (- (+ x w) wide 20)))
     (develop v (ceiling w zoom) (ceiling h zoom))
     (enlarge v c x y w h zoom)
-    (gauge c (+ x 20) (+ y 18) wide rival +bad+ t) (gauge c right (+ y 18) wide you +ours+ nil)
-    (put c (+ x 20) (+ y 34) +ink+ (d:style-title (d:fighter-style rival)))
+    (gauge c (+ x 20) (+ y 18) wide you +ours+ t) (gauge c right (+ y 18) wide rival +bad+ nil)
+    (let ((title (d:style-title (d:fighter-style rival)))) (put c (- (+ x w) 20 (* (cell v) (length title))) (+ y 34) +ink+ title))
     (centre v c x (+ y 13) w +gold+ (win-words v))
     (when (and (d:duel-exchange d) (or (boxes-p v) (paused-p v) (r:run-watching run)))
       (centre v c x (+ y 38) w +dim+ (exchange-words v)))
-    (when (slow-p v) (put c right (+ y 34) +dim+ "Slow"))
+    (when (slow-p v) (put c (+ x 20) (+ y 34) +dim+ "Slow"))
     (cond
       ((r:run-watching run)
        (let ((at (r:run-past run)) (n (max 1 (r:run-count run))))
@@ -203,7 +203,7 @@
 
 ;;; Window
 (define-application defmove (:title "DEFMOVE" :default-activity :dev)
-  "Fight your way left, one rival at a time."
+  "Fight your way right, one rival at a time."
   (let* ((v (make-instance 'road-view :run (r:make-run* :seed (fresh-seed)))) (app (make-instance 'road-app :view v)))
     (setf (cell v) (max 6 (measure-text "M" :font :mono)))
     (ui-attach (ui-app-root app) v)

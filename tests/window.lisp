@@ -17,8 +17,8 @@
         (let ((want (/ (* 120.0 (- (get-internal-real-time) start)) internal-time-units-per-second)) (got (- (r:run-past (run v)) from)))
           (format t "~,1f ticks were due and ~d were played~%" want got) (assert (< (abs (- got want)) 14))))
       ;; Keys are held until they are let go.
-      (let ((from (x))) (key #\a 1) (run-for 0.4) (assert (< (x) (- from 600)))
-        (key #\a 0) (run-for 0.05) (let ((at (x))) (run-for 0.2) (assert (= at (x)))))
+      (let ((from (x))) (key #\d 1) (run-for 0.4) (assert (> (x) (+ from 600)))
+        (key #\d 0) (run-for 0.05) (let ((at (x))) (run-for 0.2) (assert (= at (x)))))
       (key #\A 1 1) (assert (= d:+left+ (buttons v))) (key #\a 0) (assert (zerop (buttons v)))
       (tap #\b) (key #\j 1) (run-for 0.1) (key #\j 0) (shot "boxes")
       ;; Paused, nothing is drawn or allocated.

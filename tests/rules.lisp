@@ -47,7 +47,7 @@
   (let ((d (make-duel* :style (find-style 'defmove.roster::swordsman) :gear gear
                        :next (lambda (d) (declare (ignore d)) (values (find-style 'defmove.roster::sentry) nil))
                        :think (lambda (d) (funcall theirs (duel-tick d))))))
-    (setf (fighter-x (duel-rival d)) (- (fighter-x (duel-player d)) gap)) d))
+    (setf (fighter-x (duel-rival d)) (+ (fighter-x (duel-player d)) gap)) d))
 (defun go-on (d ticks &optional (mine (constantly 0)))
   (let ((from (duel-tick d))) (dotimes (i ticks d) (step-duel d (funcall mine (- (duel-tick d) from))))))
 (defun tap (&rest pairs) (lambda (tick) (loop for (at mask) on pairs by #'cddr when (<= at tick (+ at 2)) return mask finally (return 0))))
@@ -77,20 +77,21 @@
   ;; Light, heavy, special is a combo. Later hits do less.
   (let* ((most 0) (d (ring 900)))
     (go-on d 200 (lambda (tick) (setf most (max most (fighter-combo (duel-rival d))))
-                   (cond ((< tick 3) +light+) ((< 14 tick 18) +heavy+) ((< 44 tick 48) (logior +left+ +special+)) (t 0))))
+                   (cond ((< tick 3) +light+) ((< 14 tick 18) +heavy+) ((< 44 tick 48) (logior +right+ +special+)) (t 0))))
     (is (= 3 most)) (is (= (+ 40 76 77) (loss d))))
   ;; Quarter-circles earn a tenth more.
   (flet ((lunge (&rest steps) (loss (go-on (ring 2000) 120 (lambda (tick) (or (nth (floor tick 4) steps) 0))))))
-    (is (= 110 (lunge 0 (logior +left+ +special+))))
-    (is (= 121 (lunge +down+ (logior +down+ +left+) +left+ (logior +left+ +special+)))))
+    (is (= 110 (lunge 0 (logior +right+ +special+))))
+    (is (= 121 (lunge +down+ (logior +down+ +right+) +right+ (logior +right+ +special+)))))
   ;; Blows that land together both count.
   (let ((d (ring 900 :theirs (tap 22 +light+)))) (go-on d 120 (tap 28 +heavy+)) (is (plusp (loss d))) (is (plusp (my-loss d))))
   ;; Nobody passes through a wall, and the way back shuts.
   (let ((d (ring 6000)))
-    (go-on d 200 (hold +left+)) (let ((wall (duel-wall d))) (is (< wall 1200)) (go-on d 600 (hold +right+)) (is (= wall (duel-wall d)))
-      (is (= (- wall 300) (fighter-x (duel-player d))))))
+    (go-on d 200 (hold +right+)) (let ((wall (duel-wall d))) (is (> wall -1200)) (go-on d 600 (hold +left+)) (is (= wall (duel-wall d)))
+      (is (= (+ wall 300) (fighter-x (duel-player d))))))
   ;; Early presses are remembered for 100 ms.
   (is (< 40 (loss (go-on (ring 900) 200 (tap 0 +light+ 60 +light+ 82 +light+))))))
+(let ((d (run-duel (make-run*)))) (assert (< (duel-wall d) (fighter-x (duel-player d)) (fighter-x (duel-rival d)) (duel-gate d))))
 
 ;;; Any tick of a run can be visited again exactly, and a saved run plays the same.
 (dolist (kind '(:chaos :person :heavy))
@@ -128,5 +129,14 @@
     (assert (= (logior +light+ +left+ +down+) (feed xbox '(3 #x10 -1) '(3 #x11 1))))
     (assert (= +left+ (feed xbox '(1 #x133 0) '(3 #x11 0))))
     (assert (= +right+ (feed sony '(1 #x134 0) '(3 0 30000)))) (assert (= 0 (feed sony '(3 0 200))))
+    (let ((touch (defmove.pad:make-pad :rest 14000)))
+      (assert (= 0 (feed touch '(3 #x10 900)))) (assert (= +left+ (feed touch '(3 #x10 -20000)))))
+    ;; Asking for news of controllers makes no garbage.
+    (let ((pads (defmove.pad:make-pads*)))
+      (defmove.pad:poll-pads pads) (defmove.pad:poll-pads pads)
+      (let ((before (sb-ext:get-bytes-consed)))
+        (dotimes (i 20000) (defmove.pad:poll-pads pads))
+        (assert (< (- (sb-ext:get-bytes-consed) before) 100000)))
+      (defmove.pad:close-pads pads))
     (assert (= 1 (defmove.pad:decode sony 1 #x13b 1)))))
 (format t "Rules hold.~%")
