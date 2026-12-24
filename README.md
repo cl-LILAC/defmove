@@ -3,13 +3,12 @@
 A fighting game that is also a dungeon crawler. Part of
 [LILAC](https://github.com/cl-LILAC).
 
-You walk right. Someone is in the way. Beat them one on one, keep walking, and
-fight the boss at the end. What you find along the way changes how your moves
+You rob graves. Walk right through three tombs, cut down whatever gets up, and beat
+the warden at the end of each. What you find along the way changes how your moves
 work, so by the end of a run you have built your own fighter.
 
-**This is an early start.** You can play a grey-box duel: flat boxes, one sword and
-three kinds of rival, for as long as you last. There is no loot, sound or 3D yet. The
-fighting has to be fun before anything else is added.
+**This is an early start.** You can play a whole run, drawn in flat boxes. There is no
+sound or 3D yet. The fighting has to be fun first.
 
 ## Play
 
@@ -42,7 +41,21 @@ and cl-side2 from `~/Repos/cl-lilac` into `build/` and compiles them.
 
 **B** shows what can hit and be hit. **T** slows time. **R** plays the run back, where
 you can step through it and press Enter to play on from any moment. **1**, **2** and **3**
-choose a rival, and **0** brings them all.
+practise against one rival, and **0** starts the tombs.
+
+## The tombs
+
+Each tomb has seven rooms: crowds, two guardians who fight you alone, and a warden.
+
+- **Mourners** are slow and come in numbers. **Hounds** run under high cuts, so hit them
+  low. **Squires** keep you at spear's length. **Pallbearers** shrug off light blows.
+- A crowd takes turns to attack. Your cuts go through everyone they reach.
+- After a room, choose one of the things you find, or leave them all and recover a fifth
+  of your health. Move left and right to choose, light to take, guard to rest.
+- You find weapons with their own moves, clothes, charms, and moves stolen from the
+  enemies who use them. Enemies tend to drop what suits them. You can wear one of each
+  kind of clothing and any number of charms.
+- Pause to see what you are carrying and what each special now does.
 
 ## A move
 
@@ -77,18 +90,19 @@ Gear takes a move and gives back a changed one.
 - **Low-poly 3D** in the style of the PlayStation and early PlayStation 2, on GLisp,
   with code shared with [DEFMECH](https://github.com/cl-LILAC/defmech).
 
-Ideas to test: gear changes moves more than numbers, bosses drop their moves,
-health carries over between fights, and the way back closes behind you.
+Gear changes moves more than numbers, enemies drop their moves, health carries over
+between rooms, and the way back closes behind you.
 
 ## Inside
 
 | System | |
 |---|---|
-| `defmove/core` | Moves, gear, the fight, rivals and replays. No dependencies, integers only |
+| `defmove/core` | Moves, loot, the fight, enemies, tombs and replays. No dependencies, integers only |
 | `defmove/sketch` | The flat picture, in plain Lisp |
 | `defmove/generix` | The window and controllers |
 
-A run is a seed and the buttons held on each tick, so it replays exactly.
+A run is a seed and the buttons held on each tick, loot choices included, so it replays
+exactly.
 
 `./check` tests the rules and plays rivals against simple automatic players. It needs
 SBCL and nothing else. `./check --desktop` also drives the window in a headless

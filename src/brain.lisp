@@ -2,7 +2,7 @@
 ;;;; buttons. What it likes to do is a list of habits, which are plain data.
 (defpackage :defmove.brain
   (:use :cl :defmove.moves :defmove.duel)
-  (:export :habits :seen :blocked :think :make-mind :mind-name))
+  (:export :habits :seen :blocked :turn :think :make-mind :mind-name))
 (in-package :defmove.brain)
 
 (defconstant +memory+ 64)
@@ -36,14 +36,15 @@
     (let* ((words (remove-if-not #'keywordp step)) (times (remove-if #'keywordp step)))
       (vector (reduce #'logior words :key #'button) (or (first times) 0) (or (second times) (first times) 0) (null times)))))
 (defmacro habits ((&key (delay 28) (guards 50) (reads 60) (escapes 20)) &body habits)
-  "Each habit is (WEIGHT TEST . STEPS). TEST may use GAP, SEEN, NEAR-GATE and BLOCKED.
+  "Each habit is (WEIGHT TEST . STEPS). TEST may use GAP, SEEN, BLOCKED and TURN.
 SEEN is what the other fighter was doing a moment ago: :FREE, :GUARD, :CROUCH-GUARD,
-:STARTING, :OPEN, :AIR, :HURT or :DOWN. BLOCKED is true just after guarding."
+:STARTING, :OPEN, :AIR, :HURT or :DOWN. BLOCKED is true just after guarding.
+TURN is true when nobody else in the crowd is attacking."
   `(make-temper :delay ,delay :guards ,guards :reads ,reads :escapes ,escapes
                 :habits (vector ,@(loop for (weight test . steps) in habits
                                         collect `(make-habit :weight ,weight
-                                                             :test (lambda (gap seen blocked)
-                                                                     (declare (ignorable gap seen blocked) (type fixnum gap) (type symbol seen))
+                                                             :test (lambda (gap seen blocked turn)
+                                                                     (declare (ignorable gap seen blocked turn) (type fixnum gap) (type symbol seen))
                                                                      ,test)
                                                              :plan ,(map 'vector #'compile-step steps))))))
 
@@ -53,15 +54,15 @@ SEEN is what the other fighter was doing a moment ago: :FREE, :GUARD, :CROUCH-GU
         (t (case (fighter-state f)
              ((:free :dash :blocking) :free) ((:air :spring) :air) (:land :open) ((:hurt :stagger :grabbed) :hurt)
              ((:falling :down :rise :dead) :down) (t :free)))))
-(defun choose (mind d gap seen blocked)
+(defun choose (mind d gap seen blocked turn)
   (declare (type fixnum gap))
   (let* ((habits (temper-habits (mind-temper mind))) (total 0))
     (declare (type fixnum total))
-    (loop for h across habits when (funcall (habit-test h) gap seen blocked) do (incf total (habit-weight h)))
+    (loop for h across habits when (funcall (habit-test h) gap seen blocked turn) do (incf total (habit-weight h)))
     (when (plusp total)
       (let ((pick (roll d total)))
         (loop for h across habits
-              when (funcall (habit-test h) gap seen blocked)
+              when (funcall (habit-test h) gap seen blocked turn)
                 do (decf pick (habit-weight h))
                    (when (minusp pick) (setf (mind-plan mind) (habit-plan h) (mind-at mind) 0) (return)))))))
 (defun next-step (mind d)
@@ -79,9 +80,12 @@ SEEN is what the other fighter was doing a moment ago: :FREE, :GUARD, :CROUCH-GU
             (if (logtest buttons +forward+) (if left +left+ +right+) 0)
             (if (logtest buttons +backward+) (if left +right+ +left+) 0))))
 
-(defun think (d)
-  "The rival's buttons for this tick."
-  (let* ((mind (duel-brain d)) (temper (mind-temper mind)) (me (duel-rival d)) (you (duel-player d))
+(defun turn-p (d me)
+  (and (or (null (rest (duel-foes d))) (> (- (duel-tick d) (duel-turn d)) 44))
+       (dolist (f (duel-foes d) t) (when (and (not (eq f me)) (fighter-move f)) (return nil)))))
+(defun think (d me)
+  "The buttons of ME, one of the foes, for this tick."
+  (let* ((mind (fighter-mind me)) (temper (mind-temper mind)) (you (duel-player d))
          (now (mod (duel-tick d) +memory+)) (then (mod (- (duel-tick d) (temper-delay temper)) +memory+)) (gap (gap me you)))
     (setf (svref (mind-states mind) now) (appearance you) (svref (mind-blows mind) now) (fighter-move you)
           (aref (mind-serials mind) now) (fighter-serial you))
@@ -92,6 +96,7 @@ SEEN is what the other fighter was doing a moment ago: :FREE, :GUARD, :CROUCH-GU
     ;; It sees the third in a row coming.
     (when (>= (mind-repeats mind) 3)
       (setf then (mod (- (duel-tick d) (min 8 (temper-delay temper))) +memory+)))
+    (when (and (fighter-move me) (= 1 (fighter-move-clock me))) (setf (duel-turn d) (duel-tick d)))
     (when (plusp (duel-stop d)) (return-from think (fighter-mask me)))
     (let ((state (fighter-state me)) (seen (svref (mind-states mind) then)) (blow (svref (mind-blows mind) then))
           (serial (aref (mind-serials mind) then)))
@@ -127,6 +132,6 @@ SEEN is what the other fighter was doing a moment ago: :FREE, :GUARD, :CROUCH-GU
            (when (<= (mind-left mind) 0)
              (setf (mind-guarding mind) nil (mind-buttons mind) 0)
              (when (and (>= (mind-at mind) (length (mind-plan mind))) (eq state :free))
-               (choose mind d gap seen (< (mind-blocked mind) 8)))
+               (choose mind d gap seen (< (mind-blocked mind) 8) (turn-p d me)))
              (when (< (mind-at mind) (length (mind-plan mind))) (next-step mind d)))
            (settle me (mind-buttons mind))))))))

@@ -1,0 +1,67 @@
+;;;; Three tombs, room by room: crowds, guardians, and a warden at the end of each.
+(defpackage :defmove.road
+  (:use :cl :defmove.moves :defmove.duel :defmove.brain :defmove.roster :defmove.loot)
+  (:export :next-room :spoils :+tombs+ :tomb-title :tomb-length :room-number))
+(in-package :defmove.road)
+
+(defgear shallow (move) "The first tomb is forgiving." (alter move :damage (pct 75)))
+(defgear deeper (move) "The second tomb hits harder." (alter move :damage (pct 122)))
+(defgear deepest (move) "The third tomb hits harder still." (alter move :damage (pct 145)))
+(defgear warden (move) "A warden is quicker than its kind." (alter move :startup (pct 88) :damage (pct 112)))
+;; Rooms are (LIMIT COUNT . BODIES) for a crowd, :GUARDIAN or :WARDEN. BODIES are who comes, and how often.
+(defparameter +tombs+
+  (vector '(:title "The Drowned Tomb" :warden sentry :bodies ((mourner 6) (hound 3)) :rooms ((2 4 (mourner 1)) (2 5) :guardian (3 6) :guardian (3 7) :warden))
+          '(:title "The Reliquary" :warden locust :bodies ((mourner 5) (hound 3) (squire 3) (bearer 1)) :rooms ((3 5) (3 6) :guardian (3 7) :guardian (3 8) :warden))
+          '(:title "Last Light" :warden fencer :bodies ((mourner 4) (hound 3) (squire 4) (bearer 2)) :rooms ((3 6) (3 7) :guardian (3 8) :guardian (4 9) :warden))))
+(defun tomb (d) (aref +tombs+ (min 2 (duel-place d))))
+(defun tomb-title (d) (getf (tomb d) :title))
+(defun tomb-length (d) (length (getf (tomb d) :rooms)))
+(defun rooms-before (place) (loop for i below place sum (length (getf (aref +tombs+ i) :rooms))))
+(defun room-number (d) "Counted from 1 in this tomb." (- (duel-room d) (rooms-before (duel-place d))))
+(defun here (d) (nth (1- (room-number d)) (getf (tomb d) :rooms)))
+(defun harder (d) (ecase (duel-place d) (0 '(shallow)) (1 '(deeper)) (2 '(deepest))))
+
+(defun arrival (name &key gear (health 100) rank)
+  (lambda (d x)
+    (let ((style (find-style name)))
+      (send-in d style (make-mind (style-brain style)) :x x :gear gear :health health :rank (or rank (style-rank style))))))
+(defun pick-body (d)
+  (let* ((bodies (or (cddr (here d)) (getf (tomb d) :bodies))) (n (roll d (reduce #'+ bodies :key #'second))))
+    (loop for (name weight) in bodies do (decf n weight) when (minusp n) return name)))
+(defun next-room (d)
+  "Fill the room that D has just walked into. After the last one, nobody comes."
+  (when (and (< (duel-place d) 3) (> (room-number d) (tomb-length d)))
+    (incf (duel-place d))
+    (when (< (duel-place d) 3)
+      (let ((you (duel-player d))) (heal you (floor (fighter-full you) 3)))))
+  (when (< (duel-place d) 3)
+    (let ((room (here d)) (gear (harder d)) (depth (duel-place d)))
+      (setf (duel-limit d) 1
+            (duel-waiting d)
+            (cond ((eq room :warden) (list (arrival (getf (tomb d) :warden) :gear (cons 'warden gear) :health (+ 150 (* 30 depth)) :rank :warden)))
+                  ;; The warden's own kind keeps out of the way until the end.
+                  ((eq room :guardian)
+                   (let ((others (remove (getf (tomb d) :warden) +rivals+)))
+                     (list (arrival (nth (if (< (room-number d) 4) 0 1) others) :gear gear :health (+ 90 (* 25 depth))))))
+                  (t (setf (duel-limit d) (first room))
+                     (loop repeat (second room) collect (arrival (pick-body d) :gear gear :health (+ 100 (* 20 depth))))))))))
+
+(defun spoils (d)
+  "Names of a few different things worth having."
+  (let* ((you (duel-player d)) (room (here d)) (worn (fighter-worn you)) (here (duel-met d)) (offers ())
+         ;; There is always something to put in your hands after the very first room.
+         (first-room (= 1 (duel-room d)))
+         (pool (remove-if (lambda (g) (or (string= "" (gear-title g)) (member (gear-name g) worn) (eq 'sabre (gear-name g))
+                                          (and (eq room :warden) (eq :common (gear-rarity g)))))
+                          (all-gear))))
+    (flet ((offer (wanted)
+             (let* ((some (remove-if-not (lambda (g) (and (funcall wanted g) (not (member (gear-name g) offers)))) pool))
+                    (total (loop for g in some sum (offer-weight g here (duel-place d)))))
+               (when (plusp total)
+                 (let ((n (roll d total)))
+                   (loop for g in some do (decf n (offer-weight g here (duel-place d)))
+                         when (minusp n) return (push (gear-name g) offers)))))))
+      (when first-room (offer (lambda (g) (eq :weapon (gear-slot g)))))
+      (when (symbolp room) (offer (lambda (g) (eq :move (gear-slot g)))))
+      (loop repeat 6 while (< (length offers) (+ 3 (trait you :luck))) do (offer (constantly t))))
+    (reverse offers)))

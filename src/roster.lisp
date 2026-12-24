@@ -1,16 +1,19 @@
 ;;;; The sword and the first three rivals. The numbers are meant to be changed.
 (defpackage :defmove.roster
   (:use :cl :defmove.moves :defmove.duel :defmove.brain)
-  (:export :next-rival :+rivals+))
+  (:export :next-rival :+rivals+ :swordsman :sentry :locust :fencer :mourner :hound :squire :bearer
+           ;; Moves that can be stolen, and your own
+           :jab :cut :poke :sweep :lunge :rising-cut :cleaver :falling-leaf :dive :dive-cut :toss
+           :haul :riposte :shove :drop-kick :snip :draw :answer :bite :bear-hug))
 (in-package :defmove.roster)
 
 ;;; The sword
 (defmove jab :startup 10 :active 4 :recovery 18 :damage 40 :reach 900 :low 1000 :high 1500
-  :hitstun 34 :blockstun 12 :push 160 :stop 9 :cancels (cut poke sweep lunge rising-cut cleaver falling-leaf))
+  :hitstun 34 :blockstun 12 :push 160 :stop 9 :cancels (cut poke sweep :specials))
 (defmove cut :startup 22 :active 6 :recovery 38 :damage 90 :reach 1350 :low 700 :high 1450 :step 150
-  :hitstun 46 :blockstun 24 :push 280 :stop 15 :cancels (lunge rising-cut cleaver falling-leaf))
+  :hitstun 46 :blockstun 24 :push 280 :stop 15 :cancels (:specials))
 (defmove poke :startup 12 :active 4 :recovery 20 :damage 30 :reach 950 :low 0 :high 400 :level :low :crouch t
-  :hitstun 32 :blockstun 12 :push 160 :stop 9 :cancels (jab sweep lunge rising-cut falling-leaf))
+  :hitstun 32 :blockstun 12 :push 160 :stop 9 :cancels (jab sweep :specials))
 (defmove sweep :startup 22 :active 6 :recovery 40 :damage 70 :reach 1300 :low 0 :high 350 :level :low :crouch t
   :blockstun 22 :push 260 :stop 14 :falls t)
 (defmove lunge :startup 28 :active 6 :recovery 44 :damage 110 :reach 1200 :low 800 :high 1400 :step 1300
@@ -97,9 +100,61 @@
            (30 (< gap 1100) (:light) (:wait 4 14))
            (60 (< gap 1500) (:back 3) (:wait 4) (:back 3) (:wait 26))))
 
+;;; Crowds. These are here to be cut down, so they take turns, and each asks for one thing.
+;; A mourner is slow. Several are not.
+(defmove claw :startup 34 :active 5 :recovery 44 :damage 40 :reach 650 :low 900 :high 1500 :step 150
+  :hitstun 34 :blockstun 20 :push 200 :stop 8)
+(defmove clutch :startup 32 :active 5 :recovery 60 :damage 60 :reach 450 :level :throw)
+(defstyle mourner :title "Mourner" :health 75 :walk 14 :back 9 :rank :fodder
+  :moves (:light claw :throw clutch)
+  :brain (habits (:delay 40 :guards 0 :escapes 0)
+           (100 (> gap 1100) (:forward 20 60))
+           (12 (< gap 1600) (:wait 20 60))
+           (40 (and turn (< gap 1000)) (:light) (:wait 50 110))
+           (12 (and turn (< gap 750)) (:guard :light 3) (:wait 100))
+           (12 (< gap 1000) (:back 20 40))))
+;; A hound runs under a high cut. Aim low, or wait and guard.
+(defmove bite :startup 26 :active 10 :recovery 52 :damage 45 :reach 350 :low 100 :high 800 :step 1300
+  :hitstun 34 :blockstun 18 :push 200 :stop 8)
+(defstyle hound :title "Hound" :health 60 :walk 36 :back 30 :tall 850 :rank :fodder
+  :moves (:light bite)
+  :brain (habits (:delay 30 :guards 0 :escapes 0)
+           (100 (> gap 2100) (:forward 12 30))
+           (45 (and turn (< 900 gap 2100)) (:light) (:wait 30 70))
+           (30 (< gap 1500) (:back 16 40))
+           (25 (< gap 2100) (:wait 20 60))))
+;; A squire has a long spear and half an idea of how to guard.
+(defmove spear :startup 34 :active 5 :recovery 42 :damage 55 :reach 1700 :low 900 :high 1400
+  :hitstun 36 :blockstun 22 :push 280 :stop 10)
+(defmove spear-low :startup 38 :active 5 :recovery 42 :damage 45 :reach 1500 :low 0 :high 400 :level :low :crouch t
+  :hitstun 36 :blockstun 22 :push 240 :stop 10)
+(defstyle squire :title "Squire" :health 140 :walk 18 :back 16 :rank :fodder
+  :moves (:light spear :low-light spear-low)
+  :brain (habits (:delay 34 :guards 30 :reads 50 :escapes 0)
+           (100 (> gap 1900) (:forward 14 40))
+           (40 (and turn (< 700 gap 1900)) (:light) (:wait 40 90))
+           (20 (and turn (< 700 gap 1700)) (:down :light) (:wait 40 90))
+           (35 (< gap 900) (:back 20 40))
+           (20 (< gap 1900) (:wait 20 50))
+           (12 (< gap 1500) (:guard 30 60))))
+;; A bearer carried coffins. Light blows do not trouble it.
+(defmove slam :startup 60 :active 6 :recovery 60 :damage 110 :reach 1100 :low 0 :high 2400 :level :overhead :step 150
+  :blockstun 34 :push 400 :stop 18 :falls t)
+(defmove backhand :startup 40 :active 6 :recovery 50 :damage 80 :reach 1200 :low 900 :high 1700
+  :hitstun 44 :blockstun 26 :push 500 :stop 13)
+(defmove bear-hug :startup 30 :active 5 :recovery 60 :damage 110 :reach 600 :level :throw)
+(defstyle bearer :title "Pallbearer" :health 260 :walk 12 :back 8 :tall 2200 :poise 60 :rank :fodder
+  :moves (:light backhand :heavy slam :throw bear-hug)
+  :brain (habits (:delay 40 :guards 0 :escapes 0)
+           (100 (> gap 1300) (:forward 24 60))
+           (30 (and turn (< gap 1300)) (:heavy) (:wait 50 90))
+           (30 (and turn (< gap 1400)) (:light) (:wait 40 80))
+           (14 (and turn (< gap 850)) (:guard :light 3) (:wait 100))
+           (20 (< gap 1500) (:wait 20 60))))
+
 (defparameter +rivals+ '(sentry locust fencer))
 (defun next-rival (d &optional only)
   "Meet each rival once, then in any order. ONLY fixes the choice."
   (let* ((n (if (and (boundp '+rivals+) (< (duel-wins d) 3)) (duel-wins d) (roll d 3)))
          (style (find-style (or only (nth n +rivals+)))))
-    (values style (make-mind (style-brain style)))))
+    (send-in d style (make-mind (style-brain style)))))
