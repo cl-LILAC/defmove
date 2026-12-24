@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEFMOVE art studies</title>
+<style>
+:root{--ink:#e9e6ea;--dim:#a19da9;--line:#2c2a33;--card:#16151b}
+*{box-sizing:border-box}body{margin:0;background:#0e0d12;color:var(--ink);font:17px/1.55 system-ui,sans-serif}
+main{max-width:1278px;margin:auto;padding:24px 16px 72px}
+h1{font-size:28px;margin:0 0 6px}h2{font-size:23px;margin:0}h3{font-size:18px;margin:24px 0 0}p{margin:0 0 12px;max-width:70ch}.dim{color:var(--dim)}
+nav{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:8px;padding:12px 0;background:#0e0d12}
+nav a,button{font:inherit;font-size:15px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 14px;text-decoration:none;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:#0e0d12}
+a:focus-visible,button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+section{padding-top:36px;scroll-margin-top:56px}
+video{display:block;width:100%;height:auto;margin:12px 0;background:#000;image-rendering:pixelated;border-radius:4px}
+.squint video{filter:grayscale(1) blur(7px)}
+.sw{display:flex;height:22px;margin:0 0 16px;border-radius:4px;overflow:hidden}.sw i{flex:1}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:4px 32px;margin:0}dt{color:var(--dim);font-size:15px;margin-top:8px}dd{margin:0}
+dl div{min-width:0}.end{border-top:1px solid var(--line);margin-top:48px}
+</style></head><body><main>
+<h1>DEFMOVE: three tombs, one fight</h1>
+<p class="dim">The same moment each time. You are on the left, and the Sentry is about to bring its sword down. Drawn at 426 by 240 by DEFMECH's renderer.</p>
+<nav><a href="#rivals">The rivals</a><a href="#reliquary">Reliquary</a><a href="#drowned">Drowned tomb</a><a href="#last-light">Last light</a><button id="squint" aria-pressed="false">Squint</button></nav>
+
+<section id="rivals"><h2>The rivals</h2>
+<p style="margin-top:12px">All three have the same sleeping face. Each body has gone wrong in its own way, and its shape tells you how it fights.</p>
+<h3>The Locust</h3><video src="loops/locust.mp4?v=2" poster="locust.png?v=2" autoplay loop muted playsinline></video>
+<p>It turned its burial shroud into wings. Two arms hold sickles, and the other two never stopped praying. It attacks from the air, so meet it with a rising cut.</p>
+<h3>The Fencer</h3><video src="loops/fencer.mp4?v=2" poster="fencer.png?v=2" autoplay loop muted playsinline></video>
+<p>It holds out its own head for you to swing at, while the long blade waits behind. In the game it shows you a short jab so that its long cut can catch your answer.</p>
+<h3>The Sentry</h3><p>It hides behind the lid of its own tomb. You can see it in all three rooms below.</p></section>
+
+<section id="reliquary"><h2>1. Reliquary</h2>
+<video src="loops/reliquary.mp4?v=2" poster="reliquary.png?v=2" autoplay loop muted playsinline></video>
+<div class="sw"><i style="background:#140710"></i><i style="background:#623e38"></i><i style="background:#c4ac86"></i><i style="background:#d6963c"></i><i style="background:#aa1c24"></i><i style="background:#4a4268"></i></div>
+<dl><div><dt>The idea</dt><dd>Candles, bone, tarnished gold and red cloth. People still come here to pray, and the Sentry wears the candles they lit for it.</dd></div>
+<div><dt>Closest to</dt><dd>Symphony of the Night</dd></div>
+<div><dt>Weak spot</dt><dd>The first version lost you among the candles. Your coat is brighter now and there are fewer candles beside you.</dd></div></dl></section>
+
+<section id="drowned"><h2>2. Drowned tomb</h2>
+<video src="loops/drowned.mp4?v=2" poster="drowned.png?v=2" autoplay loop muted playsinline></video>
+<div class="sw"><i style="background:#0a222a"></i><i style="background:#18424a"></i><i style="background:#627c7a"></i><i style="background:#88ac9e"></i><i style="background:#5affd6"></i><i style="background:#e88c28"></i></div>
+<dl><div><dt>The idea</dt><dd>A flooded chamber around a statue nobody could move. Your lantern is the only warm light in it.</dd></div>
+<div><dt>Closest to</dt><dd>Tomb Raider</dd></div>
+<div><dt>Weak spot</dt><dd>A whole game in teal would get gloomy.</dd></div></dl></section>
+
+<section id="last-light"><h2>3. Last light</h2>
+<video src="loops/last-light.mp4?v=2" poster="last-light.png?v=2" autoplay loop muted playsinline></video>
+<div class="sw"><i style="background:#3e2c62"></i><i style="background:#804070"></i><i style="background:#de6858"></i><i style="background:#fff0be"></i><i style="background:#ec5c28"></i><i style="background:#3a4274"></i></div>
+<dl><div><dt>The idea</dt><dd>The roof fell in long ago. A tree took root in the Sentry while it slept, and long shadows reach towards you.</dd></div>
+<div><dt>Closest to</dt><dd>The Last Blade</dd></div>
+<div><dt>Weak spot</dt><dd>Bright skies compete with bright blades. The sun has moved away from your sword, and other rooms will need the same care.</dd></div></dl></section>
+
+<section class="end"><h2>In all three</h2>
+<p style="margin-top:12px">You are a hooded grave robber with a long scarf and a lantern. The scarf shows which way you are moving, and the lantern keeps you visible in any room.</p>
+<p>The Sentry is a tomb effigy that got up. It has a small sleeping face on far too much body, and it uses the lid of its own tomb as a shield. The crack in its chest glows brighter as it winds up.</p>
+<p class="dim">These are sketches. The figures sway but do not fight yet. The rooms use 14,000 to 22,000 triangles and the two fighters about 4,600 of those.</p></section>
+</main><script>
+const b=document.getElementById('squint');b.onclick=()=>b.setAttribute('aria-pressed',document.body.classList.toggle('squint'));
+if(matchMedia('(prefers-reduced-motion: reduce)').matches)document.querySelectorAll('video').forEach(v=>{v.autoplay=false;v.pause();v.controls=true});
+</script></body></html>
