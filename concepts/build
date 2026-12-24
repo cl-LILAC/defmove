@@ -1,0 +1,8 @@
+#!/bin/bash
+# Draw every study: a still at the game's own size, and a loop. Needs ffmpeg.
+cd "$(dirname "$0")/.." && mkdir -p build concepts/loops || exit 1
+for n in reliquary drowned last-light; do (
+  sbcl --script concepts/tools/studies.lisp $n 426 240 48 &&
+  python3 concepts/tools/png.py concepts/$n.png 1 build/$n-426-00.ppm &&
+  ffmpeg -v error -y -framerate 15 -i build/$n-426-%02d.ppm -vf scale=1278:720:flags=neighbor,format=yuv420p -c:v libx264 -crf 17 -preset slow -movflags +faststart concepts/loops/$n.mp4 &&
+  rm build/$n-426-??.ppm && echo "$n done" ) & done; wait
