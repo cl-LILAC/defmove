@@ -45,8 +45,8 @@
 (load (merge-pathnames "bout.lisp" *load-truename*))
 (defun ring (gap &key (theirs (constantly 0)) gear)
   (let ((d (make-duel* :style (find-style 'defmove.roster::swordsman) :gear gear
-                       :next (lambda (d) (declare (ignore d)) (values (find-style 'defmove.roster::sentry) nil))
-                       :think (lambda (d) (funcall theirs (duel-tick d))))))
+                       :next (lambda (d) (send-in d (find-style 'defmove.roster::sentry) nil))
+                       :think (lambda (d f) (declare (ignore f)) (funcall theirs (duel-tick d))))))
     (setf (fighter-x (duel-rival d)) (+ (fighter-x (duel-player d)) gap)) d))
 (defun go-on (d ticks &optional (mine (constantly 0)))
   (let ((from (duel-tick d))) (dotimes (i ticks d) (step-duel d (funcall mine (- (duel-tick d) from))))))
@@ -93,9 +93,65 @@
   (is (< 40 (loss (go-on (ring 900) 200 (tap 0 +light+ 60 +light+ 82 +light+))))))
 (let ((d (run-duel (make-run*)))) (assert (< (duel-wall d) (fighter-x (duel-player d)) (fighter-x (duel-rival d)) (duel-gate d))))
 
+;;; Crowds and loot
+(defun crowd (gaps &key gear (body 'defmove.roster:mourner) (theirs (constantly 0)))
+  (let ((d (make-duel* :style (find-style 'defmove.roster::swordsman) :gear gear :think (lambda (d f) (declare (ignore f)) (funcall theirs (duel-tick d)))
+                       :next (lambda (d) (dolist (g gaps) (send-in d (find-style body) nil :x (+ (fighter-x (duel-player d)) g)))))))
+    d))
+(defun losses (d) (mapcar (lambda (f) (- (fighter-full f) (fighter-health f))) (duel-foes d)))
+(flet ((worn (&rest names) (mapcar (lambda (n) (or (find-symbol (string n) :defmove.loot) (error "No ~a" n))) names)))
+  ;; One cut goes through everyone it reaches, once each.
+  (assert (equal '(75 75 0) (losses (go-on (crowd '(700 1150 2600)) 60 (tap 0 +heavy+)))))
+  ;; Light blows do not stop a bearer. Heavy ones do.
+  (flet ((after (button) (fighter-state (first (duel-foes (go-on (crowd '(900) :body 'defmove.roster:bearer) 45 (tap 0 button)))))))
+    (assert (eq :free (after +light+))) (assert (eq :hurt (after +heavy+))))
+  ;; A bearer hit on the very tick it hits you keeps going, and so does the game.
+  (loop for at from 0 to 50 do (go-on (crowd '(900) :body 'defmove.roster:bearer :theirs (tap 10 +light+)) 200 (tap at +light+)))
+  ;; A high cut passes over a hound. A low one does not.
+  (assert (equal '(0) (losses (go-on (crowd '(700) :body 'defmove.roster:hound) 60 (tap 0 +light+)))))
+  (assert (equal '(30) (losses (go-on (crowd '(700) :body 'defmove.roster:hound) 60 (tap 0 (logior +down+ +light+))))))
+  ;; Gear does what it says.
+  (assert (equal '(60) (losses (go-on (crowd '(900)  :gear (worn 'dusters)) 60 (tap 0 +light+)))))
+  (assert (= 1200 (fighter-health (duel-player (crowd '(900) :gear (worn 'oilskin))))))
+  (assert (equal '(75 60) (losses (go-on (crowd '(1100 1900) :gear (worn 'grave-gas)) 60 (tap 0 +heavy+)))))
+  (assert (= 330 (style-health (find-style 'defmove.roster:fencer))))
+  ;; Weapons and stolen moves replace what they should, and a stolen move outlasts a new weapon.
+  (let* ((d (crowd '(900))) (you (duel-player d)) (held (lambda (c) (move-name (getf (defmove.duel::fighter-kit you) c)))))
+    (wear you (first (worn 'stolen-haul))) (assert (eq 'defmove.roster:haul (funcall held :special)))
+    (wear you (first (worn 'spade))) (assert (eq 'defmove.roster:haul (funcall held :special))) (assert (eq 'defmove.loot::spade-swing (funcall held :heavy)))
+    (wear you (first (worn 'pike))) (assert (= 2 (length (fighter-worn you)))) (assert (eq 'defmove.loot::skewer (funcall held :heavy)))
+    (wear you (first (worn 'stolen-answer))) (assert (eq 'defmove.roster:answer (funcall held :special))) (assert (= 2 (length (fighter-worn you)))))
+  ;; A second wind works once.
+  (let* ((d (crowd '(900) :gear (worn 'dented-halo))) (you (duel-player d)))
+    (defmove.duel::harm you 5000 d) (assert (not (duel-over d))) (assert (= 333 (fighter-health you)))
+    (go-on d 300) (defmove.duel::harm you 5000 d) (assert (duel-over d))))
+;; Every piece can be worn, says what it does, and changes something.
+(dolist (g (remove "" (all-gear) :key #'gear-title :test #'string=))
+  (assert (< 10 (length (gear-note g)) 90) () "~a has a poor note." (gear-name g))
+  (let* ((plain (duel-player (crowd '(900)))) (dressed (duel-player (crowd '(900) :gear (list (gear-name g))))))
+    (assert (or (eq (gear-name g) 'defmove.loot:sabre)
+                (not (equalp (defmove.duel::fighter-kit plain) (defmove.duel::fighter-kit dressed)))
+                (not (equalp (defmove.duel::fighter-traits plain) (defmove.duel::fighter-traits dressed)))) () "~a does nothing." (gear-name g))))
+;; Choosing uses the same buttons, waits a moment first, and never offers what you have.
+(let* ((run (make-run* :seed 4)) (player (defmove.bout:person)) (d nil))
+  (flet ((go-until (test) (loop repeat 100000 until (funcall test) do (play run (funcall player (run-duel run))) (setf d (run-duel run)))))
+    (go-until (lambda () (duel-offers (run-duel run))))
+    (assert (= 3 (length (duel-offers d)))) (assert (eq :weapon (gear-slot (find-gear (first (duel-offers d))))))
+    (let ((offers (duel-offers d))) (play run 0) (play run +light+) (assert (eq offers (duel-offers d))) (play run 0) (dotimes (i 60) (play run 0))
+      (play run +left+) (play run 0) (assert (= 2 (duel-pick d))) (play run +light+)
+      (assert (equal (last offers) (fighter-worn (duel-player d)))) (assert (= 2 (duel-room d))))
+    (loop until (duel-over d) do (go-until (lambda () (or (duel-over (run-duel run)) (= 1 (- (duel-tick d) (defmove.duel::duel-shown d))))))
+          (when (duel-offers d) (assert (null (intersection (duel-offers d) (fighter-worn (duel-player d))))) (assert (= (length (duel-offers d)) (length (remove-duplicates (duel-offers d)))))
+            (play run 0)))))
+;; A sensible player usually finishes the first tomb and sometimes all three. Nobody else gets out.
+(flet ((rooms (kind n) (loop for seed from 1 to n for d = (run-duel (defmove.bout:bout kind seed :ticks 90000)) collect (if (duel-won d) 99 (duel-room d)))))
+  (let ((person (rooms :person 40)))
+    (assert (> (count-if (lambda (r) (> r 7)) person) 24)) (assert (<= 1 (count 99 person) 20))
+    (dolist (kind '(:masher :heavy :thrower :lunger)) (let ((spam (rooms kind 12))) (assert (zerop (count 99 spam))) (assert (< (count-if (lambda (r) (> r 7)) spam) 7) () "~a gets too far: ~a" kind spam)))))
+
 ;;; Any tick of a run can be visited again exactly, and a saved run plays the same.
 (dolist (kind '(:chaos :person :heavy))
-  (let* ((run (defmove.bout:bout kind 5 :ticks 6000)) (n (run-count run)) (end (digest (run-duel run))) (middle nil))
+  (let* ((run (defmove.bout:bout kind 5 :ticks 12000)) (n (run-count run)) (end (digest (run-duel run))) (middle nil))
     (seek run (floor n 2)) (setf middle (digest (run-duel run)))
     (seek run n) (assert (= end (digest (run-duel run))))
     (seek run (floor n 2)) (assert (= middle (digest (run-duel run))))

@@ -7,6 +7,7 @@
   "Buttons for the player. These see at once, unlike a person."
   (let* ((you (duel-player d)) (foe (duel-rival d)) (gap (gap you foe)) (tick (duel-tick d))
          (to (if (> (fighter-x you) (fighter-x foe)) +left+ +right+)) (press (< (mod tick 12) 3)))
+    (when (duel-offers d) (return-from pilot (if (< (mod tick 14) 3) +light+ 0)))
     (ecase kind
       (:still 0)
       (:masher (logior (if (> gap 900) to 0) (if (< (mod tick 10) 4) +light+ 0)))
@@ -25,8 +26,10 @@
   "A pilot that notices things DELAY ticks late, guards what it sees and answers openings."
   (let ((seen (make-array 64 :initial-element nil)) (plan 0) (left 0) (rest 0))
     (lambda (d)
+     (block person-acts
       (let* ((you (duel-player d)) (foe (duel-rival d)) (gap (gap you foe)) (tick (duel-tick d))
              (to (if (> (fighter-x you) (fighter-x foe)) +left+ +right+)))
+        (when (duel-offers d) (return-from person-acts (if (< (mod tick 14) 3) +light+ 0)))
         (setf (aref seen (mod tick 64))
               (cond ((opening-p foe) :open) ((fighter-move foe) (if (eq :low (move-level (fighter-move foe))) :low :blow))
                     ((eq :air (fighter-state foe)) :air) ((guarding-p foe) :guard) (t (fighter-state foe))))
@@ -44,4 +47,4 @@
                       ((> gap 2200) (does to 6))
                       ((eq then :guard) (does to 6))
                       ((< gap 1050) (does +light+ 3 24))
-                      (t (does (if (< (mod (floor tick 40) 5) 3) to +guard+) 10))))))))))
+                      (t (does (if (< (mod (floor tick 40) 5) 3) to +guard+) 10)))))))))))

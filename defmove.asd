@@ -5,7 +5,7 @@
 (asdf:defsystem "defmove/core"
   :description "Moves, gear and the rules of a fight"
   :serial t
-  :components ((:file "src/moves") (:file "src/duel") (:file "src/brain") (:file "src/roster") (:file "src/run")))
+  :components ((:file "src/moves") (:file "src/duel") (:file "src/brain") (:file "src/roster") (:file "src/loot") (:file "src/road") (:file "src/run")))
 
 (asdf:defsystem "defmove/sketch"
   :description "A fight drawn as flat boxes, until the 3D arrives"

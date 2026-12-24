@@ -12,8 +12,11 @@
   `src/sketch.lisp` draws flat boxes until then, and should stay small.
 - Rivals act only by pressing buttons, and see the fight late. Never let one read
   the player's buttons or do something the player could not.
-- After changing a number in `src/roster.lisp`, run `./check`. It plays each rival
-  against a player with human reactions and against players who repeat one move.
+- After changing a number in `src/roster.lisp`, `src/loot.lisp` or `src/road.lisp`, run
+  `./check`. It plays rivals and whole runs with a player with human reactions, and with
+  players who repeat one move.
+- Loot is chosen with the fight's own buttons, inside the simulation, so runs replay.
+- A piece of loot says exactly what it changes, in under 90 characters.
 - The player's last run is in `~/.local/share/defmove/last-run.lisp`. `load-run` plays
   it back, and says whether the rules have changed since.
 - `./defmove` runs the game in its own SBCL process. `./play-live` loads it into the

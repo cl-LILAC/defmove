@@ -15,7 +15,9 @@
 (defun open-duel (run)
   (let ((only (run-only run)))
     (make-duel* :style (find-style 'defmove.roster::swordsman) :gear (run-gear run) :seed (run-seed run)
-                :next (lambda (d) (defmove.roster:next-rival d only)) :think #'defmove.brain:think)))
+                ;; Practice is one kind of rival for as long as you last. Otherwise it is the tombs.
+                :next (if only (lambda (d) (defmove.roster:next-rival d (and (not (eq only :any)) only))) #'defmove.road:next-room)
+                :spoils (and (not only) #'defmove.road:spoils) :think #'defmove.brain:think)))
 (defun make-run* (&key (seed 1) only gear)
   (let ((run (%make-run :seed seed :only only :gear gear)))
     (setf (run-duel run) (open-duel run)) run))
@@ -48,7 +50,7 @@
   (let ((new (make-pathname :type "new" :defaults path)))
     (with-open-file (out new :direction :output :if-exists :supersede)
       (with-standard-io-syntax
-        (prin1 (list :defmove 2 :seed (run-seed run) :only (and (run-only run) (symbol-name (run-only run)))
+        (prin1 (list :defmove 3 :seed (run-seed run) :only (and (run-only run) (symbol-name (run-only run)))
                      :gear (mapcar #'symbol-name (run-gear run)) :digest (digest (run-duel run)) :at (run-past run)
                      :buttons (let ((b (run-buttons run)) (n (run-count run)))
                                 (loop with i = 0 while (< i n)
@@ -60,9 +62,9 @@
   "Read a saved run. The second value is false if the rules have changed since."
   (let* ((data (with-open-file (in path) (with-standard-io-syntax (let ((*read-eval* nil)) (read in)))))
          (fields (cddr data)))
-    (unless (and (eq (first data) :defmove) (eql (second data) 2)) (error "~a is not a run this version can play." path))
+    (unless (and (eq (first data) :defmove) (eql (second data) 3)) (error "~a is not a run this version can play." path))
     (flet ((name (s) (and s (or (find-symbol s :defmove.roster) (error "There is no ~a here." s)))))
-      (let ((run (make-run* :seed (getf fields :seed) :only (name (getf fields :only)) :gear (mapcar #'name (getf fields :gear)))))
+      (let ((run (make-run* :seed (getf fields :seed) :only (name (getf fields :only)) :gear (mapcar (lambda (s) (or (find-symbol s :defmove.loot) (error "There is no ~a here." s))) (getf fields :gear)))))
         (loop for (mask . n) in (getf fields :buttons) do (dotimes (i n) (play run mask)))
         (seek run (getf fields :at))
         (values run (= (getf fields :digest) (digest (run-duel run))))))))

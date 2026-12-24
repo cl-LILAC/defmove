@@ -7,7 +7,8 @@
            :move-hitstun :move-blockstun :move-cancels :move-level :move-low :move-high :move-step :move-push
            :move-stop :move-falls :move-safe :move-crouch
            :defmove :find-move :move-length :move-phase :on-hit :on-block
-           :gear :gear-name :gear-note :defgear :find-gear :alter :equip))
+           :gear :make-gear :gear-name :gear-note :gear-title :gear-slot :gear-rarity :gear-traits :gear-moves :gear-from
+           :defgear :find-gear :add-gear :alter :equip :*command* :all-gear))
 (in-package :defmove.moves)
 
 (defconstant +ticks-per-second+ 120)
@@ -24,7 +25,7 @@
   (reach 0 :type fixnum :read-only t)
   (hitstun 0 :type fixnum :read-only t)
   (blockstun 0 :type fixnum :read-only t)
-  (cancels () :type list :read-only t)  ; names of the moves that may interrupt this one
+  (cancels () :type list :read-only t)  ; what may interrupt this one: moves, commands or :SPECIALS
   (level :mid :type (member :mid :low :overhead :throw) :read-only t)
   (low 700 :type fixnum :read-only t)   ; the height of the blow, from and to
   (high 1500 :type fixnum :read-only t)
@@ -87,8 +88,18 @@
     `(%alter ,move (list ,@(loop for (field (operator . arguments)) on changes by #'cddr
                                  append `(,field (lambda (,old) (,operator ,old ,@arguments))))))))
 
-(defstruct gear (name nil :type symbol) (note "" :type string) (change #'identity :type function))
+;; MOVES replaces commands, TRAITS changes the wearer and CHANGE changes each move.
+(defstruct gear
+  (name nil :type symbol) (note "" :type string) (change #'identity :type function)
+  (title "" :type string) (slot :charm :type symbol) (rarity :common :type symbol)
+  (traits () :type list) (moves () :type list)
+  (from () :type list))                 ; who tends to leave it behind
+(defvar *command* nil "The command whose move is being changed.")
 (defvar *gear* (make-hash-table))
+(defun add-gear (gear) (setf (gethash (gear-name gear) *gear*) gear) (gear-name gear))
+(defun all-gear ()
+  "Everything there is to wear, always in the same order."
+  (sort (loop for g being the hash-values of *gear* collect g) #'string< :key #'gear-name))
 (defun find-gear (name) (or (gethash name *gear*) (error "There is no gear called ~a." name)))
 (defmacro defgear (name (move) note &body body)
   "Define gear. BODY sees one MOVE and returns the move to use in its place."
