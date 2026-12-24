@@ -191,8 +191,8 @@
                    (+ (column p x) 1 (floor (* 2 (- (column p x) (floor w 2))) 3)) h (+ (column p x) (floor (* 2 (- (column p x) (floor w 2))) 3)) h #xff3c3749))
     ;; The way back is shut, and the way on opens when the rival falls.
     (let ((wall (duel-wall d)) (gate (duel-gate d)))
-      (slab p wall 0 2000 6000 #xff17141f) (slab p wall 0 60 6000 #xff8a7fae)
-      (slab p (- gate 260) 0 260 4200 #xff6b5a46) (loop for y from 200 below 4200 by 500 do (slab p (- gate 260) y 260 60 #xff3f3428)))))
+      (slab p (- wall 2000) 0 2000 6000 #xff17141f) (slab p (- wall 60) 0 60 6000 #xff8a7fae)
+      (slab p gate 0 260 4200 #xff6b5a46) (loop for y from 200 below 4200 by 500 do (slab p gate y 260 60 #xff3f3428)))))
 
 (defun sparks (p d)
   (dotimes (i +notes+)
@@ -216,7 +216,7 @@
   "Draw D as it is now."
   (let* ((you (duel-player d)) (rival (duel-rival d)) (stop (duel-stop d))
          (shake (if (and (> stop 4) (or (struck-p d you) (struck-p d rival))) (* (if (evenp (floor stop 2)) 1 -1) (min 60 (* 4 stop))) 0)))
-    (setf (picture-left p) (+ (duel-wall d) 400 (- +view+) shake) (picture-floor p) (floor (* 5 (picture-h p)) 6))
+    (setf (picture-left p) (+ (duel-wall d) -400 shake) (picture-floor p) (floor (* 5 (picture-h p)) 6))
     (scenery p d)
     ;; Whoever is attacking is drawn in front.
     (let ((first (if (fighter-move rival) you rival)) (second (if (fighter-move rival) rival you)))

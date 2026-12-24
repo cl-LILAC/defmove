@@ -48,7 +48,7 @@
   (let ((new (make-pathname :type "new" :defaults path)))
     (with-open-file (out new :direction :output :if-exists :supersede)
       (with-standard-io-syntax
-        (prin1 (list :defmove 1 :seed (run-seed run) :only (and (run-only run) (symbol-name (run-only run)))
+        (prin1 (list :defmove 2 :seed (run-seed run) :only (and (run-only run) (symbol-name (run-only run)))
                      :gear (mapcar #'symbol-name (run-gear run)) :digest (digest (run-duel run)) :at (run-past run)
                      :buttons (let ((b (run-buttons run)) (n (run-count run)))
                                 (loop with i = 0 while (< i n)
@@ -60,7 +60,7 @@
   "Read a saved run. The second value is false if the rules have changed since."
   (let* ((data (with-open-file (in path) (with-standard-io-syntax (let ((*read-eval* nil)) (read in)))))
          (fields (cddr data)))
-    (unless (and (eq (first data) :defmove) (eql (second data) 1)) (error "~a is not a DEFMOVE run." path))
+    (unless (and (eq (first data) :defmove) (eql (second data) 2)) (error "~a is not a run this version can play." path))
     (flet ((name (s) (and s (or (find-symbol s :defmove.roster) (error "There is no ~a here." s)))))
       (let ((run (make-run* :seed (getf fields :seed) :only (name (getf fields :only)) :gear (mapcar #'name (getf fields :gear)))))
         (loop for (mask . n) in (getf fields :buttons) do (dotimes (i n) (play run mask)))
