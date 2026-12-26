@@ -10,6 +10,12 @@ work, so by the end of a run you have built your own fighter.
 **This is an early start.** You can play a whole run, drawn in flat boxes. There is no
 sound or 3D yet. The fighting has to be fun first.
 
+![3D visual study for the Reliquary tomb (concept render, not yet in-engine)](concepts/reliquary.png)
+*Visual direction study from `concepts/` — low-poly 3D tombs and wardens planned for GLisp.*
+
+![Flat-box combat still showing active hitbox, hurtboxes, and a downed mourner](docs/screenshots/sketch-bout.png)
+*Current playable `defmove/sketch` renderer with hitboxes (`B`) enabled.*
+
 ## Play
 
 ```sh
@@ -19,7 +25,8 @@ sound or 3D yet. The fighting has to be fun first.
 This opens the game inside the Generix desktop you are already using. Run it again
 after changing the code and the window reopens with the new version. `./defmove` runs
 it in a window of its own. The first time, it copies pinned versions of Generix, GLisp
-and cl-side2 from `~/Repos/cl-lilac` into `build/` and compiles them.
+and cl-side2 from sibling LILAC checkouts (override with `DEFMOVE_SOURCES`) into
+`build/` and compiles them.
 
 | | Keys | Controller |
 |---|---|---|
